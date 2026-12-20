@@ -6,6 +6,264 @@
   "en": "Processes"
  },
  {
+  "id": "4b058728",
+  "key": "Settings",
+  "tr": "Settings",
+  "en": "Settings"
+ },
+ {
+  "id": "60e47df0",
+  "key": "On",
+  "tr": "On",
+  "en": "On"
+ },
+ {
+  "id": "0dc6b4aa",
+  "key": "Off",
+  "tr": "Off",
+  "en": "Off"
+ },
+ {
+  "id": "fd2d6b72",
+  "key": "Not active yet",
+  "tr": "Not active yet",
+  "en": "Not active yet"
+ },
+ {
+  "id": "483075a5",
+  "key": "Updates",
+  "tr": "Updates",
+  "en": "Updates"
+ },
+ {
+  "id": "47ebfc0f",
+  "key": "Check for updates every day",
+  "tr": "Check for updates every day",
+  "en": "Check for updates every day"
+ },
+ {
+  "id": "87aea1ee",
+  "key": "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes",
+  "tr": "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes",
+  "en": "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes"
+ },
+ {
+  "id": "74bef033",
+  "key": "Include pre-releases",
+  "tr": "Include pre-releases",
+  "en": "Include pre-releases"
+ },
+ {
+  "id": "e233bbca",
+  "key": "Also offers the original's test versions",
+  "tr": "Also offers the original's test versions",
+  "en": "Also offers the original's test versions"
+ },
+ {
+  "id": "523ed9c9",
+  "key": "Advanced performance",
+  "tr": "Advanced performance",
+  "en": "Advanced performance"
+ },
+ {
+  "id": "22767eda",
+  "key": "More charts and details on the Performance page. Off: the page stays as the original's",
+  "tr": "More charts and details on the Performance page. Off: the page stays as the original's",
+  "en": "More charts and details on the Performance page. Off: the page stays as the original's"
+ },
+ {
+  "id": "09803dbe",
+  "key": "Separate graphics cards",
+  "tr": "Separate graphics cards",
+  "en": "Separate graphics cards"
+ },
+ {
+  "id": "97e8bf58",
+  "key": "One panel per graphics card, marked integrated or dedicated",
+  "tr": "One panel per graphics card, marked integrated or dedicated",
+  "en": "One panel per graphics card, marked integrated or dedicated"
+ },
+ {
+  "id": "879c6206",
+  "key": "GPU engines",
+  "tr": "GPU engines",
+  "en": "GPU engines"
+ },
+ {
+  "id": "986f0603",
+  "key": "3D, Copy, Video Decode and Video Encode charts in the GPU panel",
+  "tr": "3D, Copy, Video Decode and Video Encode charts in the GPU panel",
+  "en": "3D, Copy, Video Decode and Video Encode charts in the GPU panel"
+ },
+ {
+  "id": "f4eb1d94",
+  "key": "One chart per processor",
+  "tr": "One chart per processor",
+  "en": "One chart per processor"
+ },
+ {
+  "id": "5eb82a53",
+  "key": "The CPU chart becomes a grid with one chart per logical processor",
+  "tr": "The CPU chart becomes a grid with one chart per logical processor",
+  "en": "The CPU chart becomes a grid with one chart per logical processor"
+ },
+ {
+  "id": "5fdf6dc1",
+  "key": "Kernel time",
+  "tr": "Kernel time",
+  "en": "Kernel time"
+ },
+ {
+  "id": "4c860f46",
+  "key": "The system's share of CPU time in a darker shade",
+  "tr": "The system's share of CPU time in a darker shade",
+  "en": "The system's share of CPU time in a darker shade"
+ },
+ {
+  "id": "8e24011f",
+  "key": "Memory by program",
+  "tr": "Memory by program",
+  "en": "Memory by program"
+ },
+ {
+  "id": "ff9f881d",
+  "key": "The memory chart split into the programs that use the most",
+  "tr": "The memory chart split into the programs that use the most",
+  "en": "The memory chart split into the programs that use the most"
+ },
+ {
+  "id": "2d274fa0",
+  "key": "Memory composition",
+  "tr": "Memory composition",
+  "en": "Memory composition"
+ },
+ {
+  "id": "078f83c5",
+  "key": "A bar under the memory chart: in use, modified, standby, free",
+  "tr": "A bar under the memory chart: in use, modified, standby, free",
+  "en": "A bar under the memory chart: in use, modified, standby, free"
+ },
+ {
+  "id": "2fe0fbe4",
+  "key": "Separate reads and writes",
+  "tr": "Separate reads and writes",
+  "en": "Separate reads and writes"
+ },
+ {
+  "id": "379b6c4c",
+  "key": "Disk reads and writes, and network sent and received, as two lines",
+  "tr": "Disk reads and writes, and network sent and received, as two lines",
+  "en": "Disk reads and writes, and network sent and received, as two lines"
+ },
+ {
+  "id": "77ba3cb0",
+  "key": "Time window",
+  "tr": "Time window",
+  "en": "Time window"
+ },
+ {
+  "id": "6e13f7cb",
+  "key": "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart",
+  "tr": "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart",
+  "en": "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart"
+ },
+ {
+  "id": "7d7d05bd",
+  "key": "Heaviest programs",
+  "tr": "Heaviest programs",
+  "en": "Heaviest programs"
+ },
+ {
+  "id": "4e3e9a0b",
+  "key": "Beside each chart, the programs that use that device the most",
+  "tr": "Beside each chart, the programs that use that device the most",
+  "en": "Beside each chart, the programs that use that device the most"
+ },
+ {
+  "id": "f864a0f1",
+  "key": "Thresholds",
+  "tr": "Thresholds",
+  "en": "Thresholds"
+ },
+ {
+  "id": "d973a8f8",
+  "key": "A line at a chosen level, and a notification when it is crossed for a while",
+  "tr": "A line at a chosen level, and a notification when it is crossed for a while",
+  "en": "A line at a chosen level, and a notification when it is crossed for a while"
+ },
+ {
+  "id": "bcb9de3b",
+  "key": "Task Manager layout",
+  "tr": "Task Manager layout",
+  "en": "Task Manager layout"
+ },
+ {
+  "id": "2b9a28d5",
+  "key": "The devices listed on the left with small charts, the chosen one large on the right",
+  "tr": "The devices listed on the left with small charts, the chosen one large on the right",
+  "en": "The devices listed on the left with small charts, the chosen one large on the right"
+ },
+ {
+  "id": "f1a4db86",
+  "key": "Processor temperature (PawnIO)",
+  "tr": "Processor temperature (PawnIO)",
+  "en": "Processor temperature (PawnIO)"
+ },
+ {
+  "id": "e25dfdc4",
+  "key": "Each core's and the package's temperature through the PawnIO driver, when it is installed",
+  "tr": "Each core's and the package's temperature through the PawnIO driver, when it is installed",
+  "en": "Each core's and the package's temperature through the PawnIO driver, when it is installed"
+ },
+ {
+  "id": "8f39de34",
+  "key": "NVIDIA graphics (NVAPI)",
+  "tr": "NVIDIA graphics (NVAPI)",
+  "en": "NVIDIA graphics (NVAPI)"
+ },
+ {
+  "id": "341c629d",
+  "key": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI",
+  "tr": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI",
+  "en": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI"
+ },
+ {
+  "id": "58e096de",
+  "key": "About",
+  "tr": "About",
+  "en": "About"
+ },
+ {
+  "id": "64f0208d",
+  "key": "Fork version",
+  "tr": "Fork version",
+  "en": "Fork version"
+ },
+ {
+  "id": "c8fd2f64",
+  "key": "Based on HyperTask {version}",
+  "tr": "Based on HyperTask {version}",
+  "en": "Based on HyperTask {version}"
+ },
+ {
+  "id": "9bc1b68f",
+  "key": "This fork on GitHub",
+  "tr": "This fork on GitHub",
+  "en": "This fork on GitHub"
+ },
+ {
+  "id": "e0889e4c",
+  "key": "The original HyperTask on GitHub",
+  "tr": "The original HyperTask on GitHub",
+  "en": "The original HyperTask on GitHub"
+ },
+ {
+  "id": "20c31ece",
+  "key": "These switches are kept in {path}",
+  "tr": "These switches are kept in {path}",
+  "en": "These switches are kept in {path}"
+ },
+ {
   "id": "8f517045",
   "key": "Performance",
   "tr": "Performance",

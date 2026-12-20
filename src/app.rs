@@ -53,16 +53,18 @@ pub enum Page {
     Services,
     Connections,
     Sensors,
+    Settings, // fork: the fork's Settings page, last in the rail
 }
 
 impl Page {
-    pub const ALL: [Page; 6] = [
+    pub const ALL: [Page; 7] = [
         Page::Processes,
         Page::Performance,
         Page::Startup,
         Page::Services,
         Page::Connections,
         Page::Sensors,
+        Page::Settings, // fork:
     ];
 
     pub fn label(self) -> &'static str {
@@ -73,6 +75,7 @@ impl Page {
             Page::Services => text::tab_services(),
             Page::Connections => text::tab_connections(),
             Page::Sensors => text::tab_sensors(),
+            Page::Settings => text::fork_settings(), // fork:
         }
     }
 
@@ -84,6 +87,7 @@ impl Page {
             Page::Services => "page-services",
             Page::Connections => "page-connections",
             Page::Sensors => "page-sensors",
+            Page::Settings => "page-fork-settings", // fork:
         }
     }
 
@@ -96,6 +100,7 @@ impl Page {
             Page::Services => "icons/server-cog.svg",
             Page::Connections => "icons/network.svg",
             Page::Sensors => "icons/thermometer-sun.svg",
+            Page::Settings => "icons/settings.svg", // fork:
         }
     }
 
@@ -108,6 +113,7 @@ impl Page {
             Page::Services => "services",
             Page::Connections => "connections",
             Page::Sensors => "sensors",
+            Page::Settings => "fork-settings", // fork:
         }
     }
 
@@ -183,6 +189,7 @@ pub struct TaskManager {
     startup: Entity<crate::startup::StartupView>,
     sensors: Entity<crate::sensors::SensorsView>,
     connections: Entity<crate::connections::ConnectionsView>,
+    fork_settings: Entity<crate::fork::settings_page::SettingsView>, // fork:
     last: Option<Arc<Snapshot>>,
     elevated: bool,
     look: Look,
@@ -320,6 +327,8 @@ impl TaskManager {
         let sensors = cx.new(crate::sensors::SensorsView::new);
         sensors.update(cx, |s, cx| s.set_look(&look, cx));
         sensors.update(cx, |s, cx| s.set_shown(page == Page::Sensors, cx));
+        let fork_settings = cx.new(crate::fork::settings_page::SettingsView::new); // fork:
+        fork_settings.update(cx, |s, cx| s.set_look(&look, cx)); // fork:
 
         // the firmware table and the graphics adapters take a moment to read: never on the UI thread
         // the Start menu shortcut: pointed at this copy when an update moved the add-on, then read for the sidebar
@@ -482,6 +491,7 @@ impl TaskManager {
             startup,
             sensors,
             connections,
+            fork_settings, // fork:
             last: None,
             elevated,
             look,
@@ -603,6 +613,7 @@ impl TaskManager {
             self.startup.update(cx, |s, cx| s.set_look(&next, cx));
             self.sensors.update(cx, |s, cx| s.set_look(&next, cx));
             self.connections.update(cx, |s, cx| s.set_look(&next, cx));
+            self.fork_settings.update(cx, |s, cx| s.set_look(&next, cx)); // fork:
             cx.notify();
         }
         self.sync_glass(base, window, cx);
@@ -716,7 +727,7 @@ impl TaskManager {
             Page::Services => self.services.update(cx, |s, cx| s.focus_table(window, cx)),
             // Esc closes the open panel: the page needs the keyboard focus for that
             Page::Performance => window.focus(&self.perf_focus, cx),
-            Page::Sensors => {}
+            Page::Sensors | Page::Settings => {} // fork: Settings
             Page::Connections => self.connections.update(cx, |s, cx| s.focus_table(window, cx)),
             Page::Startup => self.startup.update(cx, |s, cx| s.focus_table(window, cx)),
         }
@@ -728,7 +739,7 @@ impl TaskManager {
             Page::Processes => self.processes.update(cx, |p, cx| p.focus_search(window, cx)),
             Page::Services => self.services.update(cx, |s, cx| s.focus_search(window, cx)),
             Page::Startup => self.startup.update(cx, |s, cx| s.focus_search(window, cx)),
-            Page::Performance | Page::Sensors => {}
+            Page::Performance | Page::Sensors | Page::Settings => {} // fork: Settings
             Page::Connections => self.connections.update(cx, |s, cx| s.focus_search(window, cx)),
         }
     }
@@ -1344,6 +1355,7 @@ impl Render for TaskManager {
             Page::Services => self.services.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             Page::Startup => self.startup.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             Page::Connections => self.connections.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
+            Page::Settings => self.fork_settings.clone().into_any_element(), // fork:
             Page::Sensors => {
                 let mhz = self.last.as_deref().and_then(|s| s.devices.cpu_mhz);
                 self.sensors.update(cx, |s, cx| s.set_cpu_mhz(mhz, cx));

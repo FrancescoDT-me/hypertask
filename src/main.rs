@@ -12,6 +12,7 @@ mod connections;
 mod empty;
 mod elevate;
 mod format;
+mod fork; // fork: the fork's own code (src/fork/)
 mod glass;
 mod history;
 mod leaks;
