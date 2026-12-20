@@ -1,0 +1,242 @@
+//! The Settings page's building blocks, after rustyfiles' Settings (`crates/rf-app/src/settings_view.rs`: `switch`,
+//! `card_body`, `shell`, `expander`, `sub`, `section`, `link_row`; MIT, (c) Özer Güzel). Rewritten for HyperTask's
+//! `Palette`, without rustyfiles' search marks, liquid glass and long-description folding, so a setting looks the same
+//! in both programs.
+
+use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use crate::look::palette::Palette;
+use crate::text;
+
+/// rustyfiles' `theme::RADIUS` and `RADIUS_SM`.
+pub const RADIUS: f32 = 8.;
+pub const RADIUS_SM: f32 = 6.;
+/// The narrowest the words of a row get before its control wraps under them (rustyfiles' `WORDS_MIN`).
+const WORDS_MIN: f32 = 120.;
+
+/// One of gpui-kit's embedded icons by its file, as the rail draws them (`icons/<name>.svg`).
+pub fn icon(path: &'static str, size: f32, color: Hsla) -> Icon {
+    Icon::new(IconName::Info).path(path).size(px(size)).text_color(color)
+}
+
+/// A Windows 11 switch with its state word ("On"/"Off") on the left. Tab reaches it, a click flips it.
+pub fn switch(id: impl Into<ElementId>, p: &Palette, on: bool, toggle: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+    let knob = if on { p.accent_text } else { p.text_secondary };
+    let track = h_flex()
+        .id(id.into())
+        .w(px(40.))
+        .h(px(20.))
+        .px(px(3.))
+        .items_center()
+        .rounded_full()
+        .border_1()
+        .cursor_pointer()
+        .tab_index(0)
+        .when(on, |d| d.bg(p.accent).border_color(p.accent).justify_end())
+        .when(!on, |d| d.border_color(p.text_secondary).hover(|s| s.bg(p.hover)))
+        .child(div().size(px(12.)).rounded_full().bg(knob))
+        .on_click(move |_, window, cx| toggle(window, cx));
+    h_flex()
+        .gap_3()
+        .items_center()
+        .child(div().text_sm().text_color(p.text_secondary).child(if on { text::fork_on() } else { text::fork_off() }))
+        .child(track)
+        .into_any_element()
+}
+
+/// A small outlined word after a title, as rustyfiles' "Experimental" pill: here, a switch whose feature is not built
+/// yet (it is kept, and acts once its phase lands).
+pub fn pill(p: &Palette, word: &'static str) -> Div {
+    div()
+        .flex_shrink_0()
+        .whitespace_nowrap()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded_full()
+        .border_1()
+        .border_color(p.border)
+        .text_size(px(10.))
+        .text_color(p.text_secondary)
+        .child(word)
+}
+
+/// A control after the words: it keeps its width, stays at the right end, and wraps to a line of its own in a narrow row.
+fn beside(control: AnyElement) -> Div {
+    h_flex().flex_shrink_0().max_w_full().ml_auto().child(control)
+}
+
+fn words(p: &Palette, title: SharedString, marker: Option<&'static str>, desc: Option<SharedString>) -> Div {
+    v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap_0p5()
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(div().min_w_0().whitespace_normal().text_sm().child(title))
+                .when_some(marker, |r, m| r.child(pill(p, m))),
+        )
+        .when_some(desc, |c, d| c.child(div().text_xs().text_color(p.text_secondary).child(d)))
+}
+
+/// A card's row: icon, title (with an optional marker), description, and the control at the right.
+pub fn card_body(
+    p: &Palette,
+    icon_path: &'static str,
+    title: SharedString,
+    marker: Option<&'static str>,
+    desc: Option<SharedString>,
+    control: Option<AnyElement>,
+) -> Div {
+    h_flex()
+        .min_h(px(64.))
+        .px_4()
+        .py_3()
+        .gap_x_4()
+        .gap_y_2()
+        .items_center()
+        .flex_wrap()
+        .child(
+            h_flex()
+                .flex_1()
+                .min_w(px(WORDS_MIN + 34.))
+                .gap_4()
+                .items_center()
+                .child(icon(icon_path, 18., p.text).flex_shrink_0())
+                .child(words(p, title, marker, desc)),
+        )
+        .children(control.map(beside))
+}
+
+/// The card around one setting, or around an expander and its children.
+pub fn shell(p: &Palette) -> Div {
+    v_flex().w_full().rounded(px(RADIUS)).bg(p.hover).border_1().border_color(p.border)
+}
+
+/// One setting with its control.
+pub fn card(
+    p: &Palette,
+    icon_path: &'static str,
+    title: &'static str,
+    marker: Option<&'static str>,
+    desc: Option<&'static str>,
+    control: AnyElement,
+) -> AnyElement {
+    shell(p)
+        .child(card_body(p, icon_path, title.into(), marker, desc.map(Into::into), Some(control)))
+        .into_any_element()
+}
+
+/// A card that opens to show its children: the whole header opens and closes it, as Windows 11's own Settings do; the
+/// control in the header keeps its press to itself.
+#[allow(clippy::too_many_arguments)]
+pub fn expander(
+    id: &'static str,
+    p: &Palette,
+    icon_path: &'static str,
+    title: &'static str,
+    marker: Option<&'static str>,
+    desc: Option<&'static str>,
+    control: AnyElement,
+    open: bool,
+    toggle_open: impl Fn(&mut Window, &mut App) + 'static,
+    children: Vec<AnyElement>,
+) -> AnyElement {
+    let chevron = div()
+        .size(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(RADIUS_SM))
+        .child(icon(if open { "icons/chevron-up.svg" } else { "icons/chevron-down.svg" }, 14., p.text));
+    let control = div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(control);
+    let header_control = h_flex().gap_2().items_center().child(control).child(chevron).into_any_element();
+    let head = div()
+        .id(id)
+        .rounded(px(RADIUS))
+        .cursor_pointer()
+        .hover(|s| s.bg(p.pressed))
+        .on_click(move |_, window, cx| toggle_open(window, cx))
+        .child(card_body(p, icon_path, title.into(), marker, desc.map(Into::into), Some(header_control)));
+    shell(p)
+        .child(head)
+        .when(open, |d| d.child(div().h(px(1.)).bg(p.divider)).child(v_flex().py_1().children(children)))
+        .into_any_element()
+}
+
+/// A child row inside an expander: no icon, indented under the parent's words. `dimmed` while the parent is off.
+pub fn sub(p: &Palette, title: &'static str, desc: Option<&'static str>, dimmed: bool, control: AnyElement) -> AnyElement {
+    h_flex()
+        .min_h(px(48.))
+        .pl(px(56.))
+        .pr_4()
+        .py_2()
+        .gap_x_4()
+        .gap_y_2()
+        .items_center()
+        .flex_wrap()
+        .when(dimmed, |d| d.opacity(0.55))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w(px(WORDS_MIN))
+                .child(div().min_w_0().whitespace_normal().text_sm().child(title))
+                .when_some(desc, |c, d| c.child(div().text_xs().text_color(p.text_secondary).child(d))),
+        )
+        .child(beside(control))
+        .into_any_element()
+}
+
+/// A section's title above its cards.
+pub fn section(p: &Palette, title: &'static str) -> AnyElement {
+    div()
+        .pt_5()
+        .pb_1()
+        .text_sm()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(p.text)
+        .child(title)
+        .into_any_element()
+}
+
+/// A card that opens something (a web page): the arrow at the right says it leaves HyperTask.
+pub fn link_row(
+    p: &Palette,
+    id: &'static str,
+    icon_path: &'static str,
+    title: SharedString,
+    desc: Option<SharedString>,
+    run: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    shell(p)
+        .id(id)
+        .cursor_pointer()
+        .hover(|s| s.bg(p.pressed))
+        .on_click(move |_, window, cx| run(window, cx))
+        .child(card_body(
+            p,
+            icon_path,
+            title,
+            None,
+            desc,
+            Some(icon("icons/square-arrow-out-up-right.svg", 14., p.text_secondary).into_any_element()),
+        ))
+        .into_any_element()
+}
+
+/// A card that only shows something: a title and its value at the right.
+pub fn info_row(p: &Palette, icon_path: &'static str, title: &'static str, value: SharedString, desc: Option<SharedString>) -> AnyElement {
+    shell(p)
+        .child(card_body(
+            p,
+            icon_path,
+            title.into(),
+            None,
+            desc,
+            Some(div().text_sm().text_color(p.text_secondary).child(value).into_any_element()),
+        ))
+        .into_any_element()
+}
