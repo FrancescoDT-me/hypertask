@@ -1,9 +1,2 @@
-<!-- HyperTask logo for 32 px and below: a thicker gauge and a larger bolt, so both still read. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2c31"/><stop offset="1" stop-color="#050506"/></linearGradient><linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="glow" cx="512" cy="530" r="360" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff6a1a" stop-opacity=".34"/><stop offset="1" stop-color="#ff6a1a" stop-opacity="0"/></radialGradient><linearGradient id="ember" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#ffd2a6"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient><linearGradient id="arc" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff6a1a" stop-opacity=".3"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient></defs>
-  <rect x="40" y="40" width="944" height="944" rx="230" fill="url(#tile)"/>
-  <rect x="40" y="40" width="944" height="944" rx="230" fill="url(#glow)"/>
-  <rect x="42.5" y="42.5" width="939" height="939" rx="228" fill="none" stroke="url(#rim)" stroke-width="5"/>
-  <path d="M287 755 A318 318 0 1 1 737 755" stroke="#3a3a40" stroke-width="96" stroke-linecap="round" fill="none"/>
-  <path d="M287 755 A318 318 0 1 1 811 421" stroke="url(#arc)" stroke-width="96" stroke-linecap="round" fill="none"/>
-  <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" transform="translate(308 326) scale(17)" fill="url(#ember)"/>
-</svg>
+<!-- HyperTask fork logo for 32 px and below: the same with a thicker line, so the beat still reads. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 104" width="1024" height="1024"><rect width="104" height="104" rx="24" fill="#1C2230"/><polyline points="14,58 34,58 42,36 53,78 62,46 68,58 90,58" fill="none" stroke="#2EC4A6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
