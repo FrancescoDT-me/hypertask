@@ -12,6 +12,138 @@ pub fn app_wordmark() -> &'static str {
     "hypertask"
 }
 
+// fork: the texts of the fork's Settings page (src/fork/settings_page.rs)
+pub fn fork_settings() -> &'static str {
+    t!("Settings")
+}
+pub fn fork_on() -> &'static str {
+    t!("On")
+}
+pub fn fork_off() -> &'static str {
+    t!("Off")
+}
+pub fn fork_not_active_yet() -> &'static str {
+    t!("Not active yet")
+}
+pub fn fork_updates() -> &'static str {
+    t!("Updates")
+}
+pub fn fork_update_check() -> &'static str {
+    t!("Check for updates every day")
+}
+pub fn fork_update_check_desc() -> &'static str {
+    t!("Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes")
+}
+pub fn fork_prereleases() -> &'static str {
+    t!("Include pre-releases")
+}
+pub fn fork_prereleases_desc() -> &'static str {
+    t!("Also offers the original's test versions")
+}
+pub fn fork_perf_advanced() -> &'static str {
+    t!("Advanced performance")
+}
+pub fn fork_perf_advanced_desc() -> &'static str {
+    t!("More charts and details on the Performance page. Off: the page stays as the original's")
+}
+pub fn fork_gpu_split() -> &'static str {
+    t!("Separate graphics cards")
+}
+pub fn fork_gpu_split_desc() -> &'static str {
+    t!("One panel per graphics card, marked integrated or dedicated")
+}
+pub fn fork_gpu_engines() -> &'static str {
+    t!("GPU engines")
+}
+pub fn fork_gpu_engines_desc() -> &'static str {
+    t!("3D, Copy, Video Decode and Video Encode charts in the GPU panel")
+}
+pub fn fork_cpu_cores() -> &'static str {
+    t!("One chart per processor")
+}
+pub fn fork_cpu_cores_desc() -> &'static str {
+    t!("The CPU chart becomes a grid with one chart per logical processor")
+}
+pub fn fork_kernel_time() -> &'static str {
+    t!("Kernel time")
+}
+pub fn fork_kernel_time_desc() -> &'static str {
+    t!("The system's share of CPU time in a darker shade")
+}
+pub fn fork_memory_by_program() -> &'static str {
+    t!("Memory by program")
+}
+pub fn fork_memory_by_program_desc() -> &'static str {
+    t!("The memory chart split into the programs that use the most")
+}
+pub fn fork_memory_composition() -> &'static str {
+    t!("Memory composition")
+}
+pub fn fork_memory_composition_desc() -> &'static str {
+    t!("A bar under the memory chart: in use, modified, standby, free")
+}
+pub fn fork_read_write_split() -> &'static str {
+    t!("Separate reads and writes")
+}
+pub fn fork_read_write_split_desc() -> &'static str {
+    t!("Disk reads and writes, and network sent and received, as two lines")
+}
+pub fn fork_time_window() -> &'static str {
+    t!("Time window")
+}
+pub fn fork_time_window_desc() -> &'static str {
+    t!("Buttons for 1 min, 5 min, 15 min and 1 h, for every chart")
+}
+pub fn fork_top_programs() -> &'static str {
+    t!("Heaviest programs")
+}
+pub fn fork_top_programs_desc() -> &'static str {
+    t!("Beside each chart, the programs that use that device the most")
+}
+pub fn fork_thresholds() -> &'static str {
+    t!("Thresholds")
+}
+pub fn fork_thresholds_desc() -> &'static str {
+    t!("A line at a chosen level, and a notification when it is crossed for a while")
+}
+pub fn fork_task_manager_layout() -> &'static str {
+    t!("Task Manager layout")
+}
+pub fn fork_task_manager_layout_desc() -> &'static str {
+    t!("The devices listed on the left with small charts, the chosen one large on the right")
+}
+pub fn fork_sensors_pawnio() -> &'static str {
+    t!("Processor temperature (PawnIO)")
+}
+pub fn fork_sensors_pawnio_desc() -> &'static str {
+    t!("Each core's and the package's temperature through the PawnIO driver, when it is installed")
+}
+pub fn fork_sensors_nvapi() -> &'static str {
+    t!("NVIDIA graphics (NVAPI)")
+}
+pub fn fork_sensors_nvapi_desc() -> &'static str {
+    t!("Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI")
+}
+pub fn fork_about() -> &'static str {
+    t!("About")
+}
+pub fn fork_version_title() -> &'static str {
+    t!("Fork version")
+}
+pub fn fork_based_on(version: &str) -> String {
+    fill(t!("Based on HyperTask {version}"), &[("version", version)])
+}
+pub fn fork_repo_link() -> &'static str {
+    t!("This fork on GitHub")
+}
+pub fn fork_upstream_link() -> &'static str {
+    t!("The original HyperTask on GitHub")
+}
+pub fn fork_saved_in(path: &str) -> String {
+    fill(t!("These switches are kept in {path}"), &[("path", path)])
+}
+// fork: end
+
 // Pages
 pub fn tab_processes() -> &'static str {
     t!("Processes")
