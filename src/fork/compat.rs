@@ -259,6 +259,19 @@ mod tests {
         assert_eq!(a[0].title.as_deref(), Some("FORK-COMPAT build"));
     }
 
+    /// Calls GitHub through gh: `cargo test the_test_of_the_base_passed -- --ignored`. Needs the run of 2026-12-22.
+    #[test]
+    #[ignore]
+    fn the_test_of_the_base_passed() {
+        assert!(gh_ready());
+        assert!(matches!(lookup("v0.3.0"), Compat::Passed { .. }), "{:?}", lookup("v0.3.0"));
+        assert_eq!(lookup("v0.0.1"), Compat::NotRun);
+        // the run of 2026-12-22 with a tag that is not a version: the workflow's own annotation is read
+        let Compat::Failed { step, line, .. } = lookup("bad-tag") else { panic!("{:?}", lookup("bad-tag")) };
+        assert_eq!(step, "tag");
+        assert!(line.contains("is not a version tag"), "{line}");
+    }
+
     #[test]
     fn the_state_belongs_to_its_tag() {
         set("v9.9.9", Compat::Starting);
