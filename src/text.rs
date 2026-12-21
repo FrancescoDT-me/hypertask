@@ -142,6 +142,33 @@ pub fn fork_upstream_link() -> &'static str {
 pub fn fork_saved_in(path: &str) -> String {
     fill(t!("These switches are kept in {path}"), &[("path", path)])
 }
+pub fn fork_original_title() -> &'static str {
+    t!("The original HyperTask")
+}
+pub fn fork_update_not_checked() -> &'static str {
+    t!("Not checked yet")
+}
+pub fn fork_update_checking() -> &'static str {
+    t!("Checking for a new release")
+}
+pub fn fork_update_up_to_date(version: &str) -> String {
+    fill(t!("Up to date: the newest release is {version}"), &[("version", version)])
+}
+pub fn fork_update_available(version: &str) -> String {
+    fill(t!("HyperTask {version} is out"), &[("version", version)])
+}
+pub fn fork_update_available_pre(version: &str) -> String {
+    fill(t!("HyperTask {version} is out (pre-release)"), &[("version", version)])
+}
+pub fn fork_update_failed(error: &str) -> String {
+    fill(t!("Could not check: {error}"), &[("error", error)])
+}
+pub fn fork_check_now() -> &'static str {
+    t!("Check now")
+}
+pub fn fork_release_notes() -> &'static str {
+    t!("Release notes")
+}
 // fork: end
 
 // Pages

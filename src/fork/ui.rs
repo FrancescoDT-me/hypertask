@@ -240,3 +240,32 @@ pub fn info_row(p: &Palette, icon_path: &'static str, title: &'static str, value
         ))
         .into_any_element()
 }
+
+/// A small push button, as rustyfiles' Settings draw theirs; `accent` for the one the card asks for. Greyed and
+/// deaf while `enabled` is false.
+pub fn button(
+    id: impl Into<ElementId>,
+    p: &Palette,
+    label: &'static str,
+    accent: bool,
+    enabled: bool,
+    run: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let (bg, fg) = if accent { (p.accent, p.accent_text) } else { (p.tile_bg, p.text) };
+    let hover = if accent { p.accent.opacity(0.85) } else { p.pressed };
+    div()
+        .id(id)
+        .px_3()
+        .py_1()
+        .rounded(px(RADIUS_SM))
+        .border_1()
+        .border_color(p.border)
+        .bg(bg)
+        .text_color(fg)
+        .text_sm()
+        .whitespace_nowrap()
+        .when(enabled, move |d| d.cursor_pointer().hover(move |s| s.bg(hover)).on_click(move |_, window, cx| run(window, cx)))
+        .when(!enabled, |d| d.opacity(0.5))
+        .child(label)
+        .into_any_element()
+}
