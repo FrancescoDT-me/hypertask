@@ -5,6 +5,7 @@
 pub mod config;
 pub mod settings_page;
 pub mod ui;
+pub mod update;
 
 /// This fork's own revision on top of the original's version: "0.3.0-fork.1". The original's version (Cargo.toml) is
 /// never changed by the fork, so an update brings its new number in by itself.
@@ -24,6 +25,11 @@ pub fn fork_version() -> String {
 
 /// Opens a web page in the default browser, on a thread of its own: the shell may take a moment.
 pub fn open_url(url: &'static str) {
+    open_url_owned(url.to_string());
+}
+
+/// `open_url` for an address known only at run time (a release's page).
+pub fn open_url_owned(url: String) {
     drop(crate::blocking::run("hypertask-fork-url", move || {
         use windows::Win32::UI::Shell::ShellExecuteW;
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
