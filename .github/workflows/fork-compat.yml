@@ -1,0 +1,98 @@
+name: Fork compatibility
+
+# The fork's own workflow (FrancescoDT-me/hypertask), not the original's. Started by the fork's Settings page
+# ("Compatibility test", through `gh workflow run`) or by hand from the Actions tab, with a tag of the original.
+#
+# It replays this fork's commits (those of `custom` that the original does not have) on that tag, then runs clippy,
+# the tests and a release build. Nothing is pushed: the Actions token may not write commits that touch
+# .github/workflows (this file is one), and the replay is easy to redo by hand. Each failure leaves an annotation
+# titled "FORK-COMPAT ..." with the conflicting files or the first error line: the Settings page shows it.
+run-name: Compatibility with ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the original to test against (e.g. v0.4.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ inputs.tag }}
+      UPSTREAM: https://github.com/gelenmedya/hypertask
+    steps:
+      - name: Tag
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error title=FORK-COMPAT tag::\"$TAG\" is not a version tag"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: custom
+          fetch-depth: 0
+
+      - name: Replay the fork's commits on the tag
+        id: rebase
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM" "refs/tags/$TAG:refs/tags/$TAG"
+          base=$(git merge-base HEAD "$TAG")
+          echo "Fork commits on top of $(git rev-parse --short "$base"):"
+          git log --oneline "$base..HEAD"
+          git checkout -B "compat/$TAG"
+          if ! git rebase --onto "$TAG" "$base"; then
+            files=$(git diff --name-only --diff-filter=U | paste -sd ',' - | sed 's/,/, /g')
+            echo "::error title=FORK-COMPAT conflict::$files"
+            git rebase --abort
+            exit 1
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fork-compat
+
+      - name: Clippy
+        id: clippy
+        run: |
+          set -o pipefail
+          if ! cargo clippy --all-targets --locked -- -D warnings 2>&1 | tee clippy.log; then
+            line=$(grep -m1 -E '^error' clippy.log || echo "clippy failed")
+            echo "::error title=FORK-COMPAT clippy::$line"
+            exit 1
+          fi
+
+      - name: Test
+        id: test
+        run: |
+          set -o pipefail
+          if ! cargo test --locked 2>&1 | tee test.log; then
+            line=$(grep -m1 -E "^error|panicked at|^test .* FAILED" test.log || echo "tests failed")
+            echo "::error title=FORK-COMPAT test::$line"
+            exit 1
+          fi
+
+      - name: Release build
+        id: build
+        run: |
+          set -o pipefail
+          if ! cargo build --release --locked 2>&1 | tee build.log; then
+            line=$(grep -m1 -E '^error' build.log || echo "build failed")
+            echo "::error title=FORK-COMPAT build::$line"
+            exit 1
+          fi
