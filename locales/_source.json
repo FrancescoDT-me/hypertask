@@ -264,6 +264,60 @@
   "en": "These switches are kept in {path}"
  },
  {
+  "id": "2def35d4",
+  "key": "The original HyperTask",
+  "tr": "The original HyperTask",
+  "en": "The original HyperTask"
+ },
+ {
+  "id": "9c77492d",
+  "key": "Not checked yet",
+  "tr": "Not checked yet",
+  "en": "Not checked yet"
+ },
+ {
+  "id": "a3c0dde2",
+  "key": "Checking for a new release",
+  "tr": "Checking for a new release",
+  "en": "Checking for a new release"
+ },
+ {
+  "id": "418e1a67",
+  "key": "Up to date: the newest release is {version}",
+  "tr": "Up to date: the newest release is {version}",
+  "en": "Up to date: the newest release is {version}"
+ },
+ {
+  "id": "4575ebfa",
+  "key": "HyperTask {version} is out",
+  "tr": "HyperTask {version} is out",
+  "en": "HyperTask {version} is out"
+ },
+ {
+  "id": "38699dfe",
+  "key": "HyperTask {version} is out (pre-release)",
+  "tr": "HyperTask {version} is out (pre-release)",
+  "en": "HyperTask {version} is out (pre-release)"
+ },
+ {
+  "id": "6ba52f13",
+  "key": "Could not check: {error}",
+  "tr": "Could not check: {error}",
+  "en": "Could not check: {error}"
+ },
+ {
+  "id": "4f0e0677",
+  "key": "Check now",
+  "tr": "Check now",
+  "en": "Check now"
+ },
+ {
+  "id": "c52ab62f",
+  "key": "Release notes",
+  "tr": "Release notes",
+  "en": "Release notes"
+ },
+ {
   "id": "8f517045",
   "key": "Performance",
   "tr": "Performance",

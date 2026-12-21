@@ -2,18 +2,23 @@
 //! About), in rustyfiles' Settings style (`super::ui`). Each switch is written to `fork.toml` (`super::config`) on a
 //! thread of its own; the page never waits on the file.
 
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::config::{self, Flag, ForkConfig};
 use super::ui;
+use super::update::{self, Status};
 use crate::look::Look;
 use crate::look::palette::Palette;
 use crate::text;
 
 /// The switches whose feature is built. The others are kept and marked "Not active yet" until their phase lands
 /// (`03_docs/piano_modifiche.md` of the fork).
-const BUILT: &[Flag] = &[];
+const BUILT: &[Flag] = &[Flag::UpdateCheck, Flag::UpdatePrereleases];
+
+/// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
+const TICK: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub struct SettingsView {
     config: ForkConfig,
@@ -26,8 +31,35 @@ pub struct SettingsView {
 }
 
 impl SettingsView {
-    pub fn new(_: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        // The daily check of the original's releases: at start, then every `update::EVERY`, only while its switch is on.
+        cx.spawn(async move |this, cx| {
+            loop {
+                if config::active(Flag::UpdateCheck) && update::due() && this.update(cx, |v, cx| v.check_updates(cx)).is_err() {
+                    break;
+                }
+                cx.background_executor().timer(TICK).await;
+                if this.upgrade().is_none() {
+                    break;
+                }
+            }
+        })
+        .detach();
         Self { config: config::current(), palette: Palette::dark(None), perf_open: false, saving: false, dirty: false }
+    }
+
+    /// Looks for a new release of the original now, on a thread of its own; the page shows "Checking" meanwhile.
+    fn check_updates(&mut self, cx: &mut Context<Self>) {
+        if !update::begin() {
+            return;
+        }
+        cx.notify();
+        let prereleases = self.config.get(Flag::UpdatePrereleases);
+        cx.spawn(async move |this, cx| {
+            crate::blocking::run("hypertask-fork-update", move || update::check(prereleases)).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
     }
 
     pub fn set_look(&mut self, look: &Look, cx: &mut Context<Self>) {
@@ -42,7 +74,58 @@ impl SettingsView {
             self.perf_open = true;
         }
         self.save(cx);
+        // the check turned on, or pre-releases asked for or not: look again now
+        if matches!(flag, Flag::UpdateCheck | Flag::UpdatePrereleases) && self.config.get(Flag::UpdateCheck) {
+            self.check_updates(cx);
+        }
         cx.notify();
+    }
+
+    /// What the last check of the original's releases found, with "Check now" or the release's buttons, and the start
+    /// of its changelog when there is one to offer.
+    fn update_status(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.palette;
+        let status = update::status();
+        let checking = status == Status::Checking;
+        let view = cx.entity().downgrade();
+        let check = ui::button("fork-update-check-now", &p, text::fork_check_now(), false, !checking, move |_, cx| {
+            let _ = view.update(cx, |v, cx| v.check_updates(cx));
+        });
+        let (icon, line, notes, controls): (&'static str, String, Option<String>, Vec<AnyElement>) = match &status {
+            Status::NotChecked => ("icons/refresh-cw.svg", text::fork_update_not_checked().into(), None, vec![check]),
+            Status::Checking => ("icons/refresh-cw.svg", text::fork_update_checking().into(), None, vec![check]),
+            Status::UpToDate { newest } => ("icons/circle-check.svg", text::fork_update_up_to_date(newest), None, vec![check]),
+            Status::Failed(error) => ("icons/badge-alert.svg", text::fork_update_failed(error), None, vec![check]),
+            Status::Available(release) => {
+                let line = if release.prerelease {
+                    text::fork_update_available_pre(&release.tag)
+                } else {
+                    text::fork_update_available(&release.tag)
+                };
+                let url = release.url.clone();
+                let notes_button = ui::button("fork-update-notes", &p, text::fork_release_notes(), true, true, move |_, _| {
+                    super::open_url_owned(url.clone())
+                });
+                let preview = update::notes_preview(&release.notes, 12);
+                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![notes_button, check])
+            }
+        };
+        let control = h_flex().gap_2().items_center().children(controls).into_any_element();
+        ui::shell(&p)
+            .child(ui::card_body(&p, icon, text::fork_original_title().into(), None, Some(line.into()), Some(control)))
+            .when_some(notes, |c, notes| {
+                c.child(div().h(px(1.)).bg(p.divider)).child(
+                    div()
+                        .pl(px(56.))
+                        .pr_4()
+                        .py_3()
+                        .text_xs()
+                        .text_color(p.text_secondary)
+                        .whitespace_normal()
+                        .children(notes.lines().map(|l| div().min_h(px(8.)).child(l.to_string())).collect::<Vec<_>>()),
+                )
+            })
+            .into_any_element()
     }
 
     /// One writer at a time, writing the newest switches: quick clicks end with the file as the page shows it.
@@ -138,6 +221,7 @@ impl Render for SettingsView {
         ];
         rows.push(self.card(Flag::UpdateCheck, cx));
         rows.push(self.card(Flag::UpdatePrereleases, cx));
+        rows.push(self.update_status(cx));
 
         rows.push(ui::section(&p, text::tab_performance()));
         let parent_on = self.config.get(Flag::PerfAdvanced);

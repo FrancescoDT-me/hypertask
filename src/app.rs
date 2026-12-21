@@ -101,7 +101,7 @@ impl Page {
             Page::Services => "icons/server-cog.svg",
             Page::Connections => "icons/network.svg",
             Page::Sensors => "icons/thermometer-sun.svg",
-            Page::Settings => "icons/settings.svg", // fork:
+            Page::Settings => crate::fork::update::rail_icon(), // fork: an arrow while an update waits
         }
     }
 
