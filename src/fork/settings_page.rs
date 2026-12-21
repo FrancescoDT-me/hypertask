@@ -8,6 +8,7 @@ use gpui_kit::*;
 
 use super::config::{self, Flag, ForkConfig};
 use super::ui;
+use super::compat::{self, Compat};
 use super::update::{self, Status};
 use crate::look::Look;
 use crate::look::palette::Palette;
@@ -19,6 +20,10 @@ const BUILT: &[Flag] = &[Flag::UpdateCheck, Flag::UpdatePrereleases];
 
 /// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
 const TICK: std::time::Duration = std::time::Duration::from_secs(60);
+/// How often GitHub is asked again while a compatibility test runs (a run takes minutes).
+const FOLLOW: std::time::Duration = std::time::Duration::from_secs(20);
+/// Right after "Compatibility test", how long an older run of the same tag may still be the newest GitHub lists.
+const START_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 pub struct SettingsView {
     config: ForkConfig,
@@ -56,8 +61,14 @@ impl SettingsView {
         cx.notify();
         let prereleases = self.config.get(Flag::UpdatePrereleases);
         cx.spawn(async move |this, cx| {
-            crate::blocking::run("hypertask-fork-update", move || update::check(prereleases)).await;
-            let _ = this.update(cx, |_, cx| cx.notify());
+            let found = crate::blocking::run("hypertask-fork-update", move || update::check(prereleases)).await;
+            let _ = this.update(cx, |v, cx| {
+                // a new release: where does its compatibility test stand (run before, or running)?
+                if let Some(Status::Available(release)) = found {
+                    v.lookup_compat(release.tag, cx);
+                }
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -81,6 +92,114 @@ impl SettingsView {
         cx.notify();
     }
 
+    /// Asks GitHub where the compatibility test for `tag` stands, once per check; follows it if it runs.
+    fn lookup_compat(&mut self, tag: String, cx: &mut Context<Self>) {
+        if compat::status(&tag).pending() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let t = tag.clone();
+            let found = crate::blocking::run("hypertask-fork-compat", move || {
+                if compat::gh_ready() { compat::lookup(&t) } else { Compat::NoGh }
+            })
+            .await;
+            let Some(found) = found else { return };
+            compat::set(&tag, found.clone());
+            let _ = this.update(cx, |v, cx| {
+                if found.pending() {
+                    v.follow_compat(tag, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// "Compatibility test": starts the fork's workflow through `gh`, or opens its Actions page without `gh`.
+    fn run_compat(&mut self, tag: String, cx: &mut Context<Self>) {
+        let now = compat::status(&tag);
+        if now == Compat::NoGh {
+            super::open_url_owned(compat::actions_url());
+            return;
+        }
+        if now.pending() {
+            return;
+        }
+        compat::set(&tag, Compat::Starting);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let t = tag.clone();
+            match crate::blocking::run("hypertask-fork-compat", move || compat::start(&t)).await {
+                Some(Ok(())) => {
+                    let _ = this.update(cx, |v, cx| v.follow_compat(tag, cx));
+                }
+                Some(Err(e)) => {
+                    compat::set(&tag, Compat::Error(e));
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                }
+                None => {}
+            }
+        })
+        .detach();
+    }
+
+    /// While the test runs, GitHub is asked again every `FOLLOW` until the run ends. Right after a start GitHub may
+    /// still list an older run of the same tag first: "Starting" stays until the new run shows as running.
+    fn follow_compat(&mut self, tag: String, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let since = std::time::Instant::now();
+            loop {
+                cx.background_executor().timer(FOLLOW).await;
+                let t = tag.clone();
+                let Some(found) = crate::blocking::run("hypertask-fork-compat", move || compat::lookup(&t)).await else {
+                    break;
+                };
+                let starting = compat::status(&tag) == Compat::Starting;
+                let wait = starting && !matches!(found, Compat::Running { .. }) && since.elapsed() < START_WAIT;
+                if !wait {
+                    compat::set(&tag, found.clone());
+                }
+                if this.update(cx, |_, cx| cx.notify()).is_err() || (!wait && !found.pending()) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The compatibility test's line under a new release, with "Open on GitHub" when there is a run to see.
+    fn compat_row(&self, tag: &str) -> Option<AnyElement> {
+        let p = self.palette;
+        let state = compat::status(tag);
+        let (icon, line) = match &state {
+            Compat::Unknown | Compat::NotRun => return None,
+            Compat::NoGh => ("icons/badge-info.svg", text::fork_compat_no_gh().to_string()),
+            Compat::Starting => ("icons/refresh-cw.svg", text::fork_compat_starting().to_string()),
+            Compat::Running { .. } => ("icons/refresh-cw.svg", text::fork_compat_running().to_string()),
+            Compat::Passed { .. } => ("icons/circle-check.svg", text::fork_compat_passed().to_string()),
+            Compat::Conflict { files, .. } => ("icons/badge-alert.svg", text::fork_compat_conflict(tag, files)),
+            Compat::Failed { step, line, .. } if line.is_empty() => ("icons/badge-alert.svg", text::fork_compat_failed_step(step)),
+            Compat::Failed { step, line, .. } => ("icons/badge-alert.svg", text::fork_compat_failed(step, line)),
+            Compat::Error(e) => ("icons/badge-alert.svg", text::fork_compat_error(e)),
+        };
+        let open = state.url().map(|url| {
+            let url = url.to_string();
+            ui::button("fork-compat-open", &p, text::fork_open_run(), false, true, move |_, _| super::open_url_owned(url.clone()))
+        });
+        Some(
+            h_flex()
+                .pl(px(22.))
+                .pr_4()
+                .py_2()
+                .gap_4()
+                .items_center()
+                .child(ui::icon(icon, 16., p.text_secondary).flex_shrink_0())
+                .child(div().flex_1().min_w_0().whitespace_normal().text_sm().child(line))
+                .children(open)
+                .into_any_element(),
+        )
+    }
+
     /// What the last check of the original's releases found, with "Check now" or the release's buttons, and the start
     /// of its changelog when there is one to offer.
     fn update_status(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -91,6 +210,7 @@ impl SettingsView {
         let check = ui::button("fork-update-check-now", &p, text::fork_check_now(), false, !checking, move |_, cx| {
             let _ = view.update(cx, |v, cx| v.check_updates(cx));
         });
+        let mut compat_row = None;
         let (icon, line, notes, controls): (&'static str, String, Option<String>, Vec<AnyElement>) = match &status {
             Status::NotChecked => ("icons/refresh-cw.svg", text::fork_update_not_checked().into(), None, vec![check]),
             Status::Checking => ("icons/refresh-cw.svg", text::fork_update_checking().into(), None, vec![check]),
@@ -103,16 +223,25 @@ impl SettingsView {
                     text::fork_update_available(&release.tag)
                 };
                 let url = release.url.clone();
-                let notes_button = ui::button("fork-update-notes", &p, text::fork_release_notes(), true, true, move |_, _| {
+                let notes_button = ui::button("fork-update-notes", &p, text::fork_release_notes(), false, true, move |_, _| {
                     super::open_url_owned(url.clone())
                 });
+                let tag = release.tag.clone();
+                let view = cx.entity().downgrade();
+                let test_button =
+                    ui::button("fork-compat-test", &p, text::fork_compat_test(), true, !compat::status(&tag).pending(), move |_, cx| {
+                        let tag = tag.clone();
+                        let _ = view.update(cx, |v, cx| v.run_compat(tag, cx));
+                    });
+                compat_row = self.compat_row(&release.tag);
                 let preview = update::notes_preview(&release.notes, 12);
-                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![notes_button, check])
+                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![test_button, notes_button, check])
             }
         };
         let control = h_flex().gap_2().items_center().children(controls).into_any_element();
         ui::shell(&p)
             .child(ui::card_body(&p, icon, text::fork_original_title().into(), None, Some(line.into()), Some(control)))
+            .when_some(compat_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
             .when_some(notes, |c, notes| {
                 c.child(div().h(px(1.)).bg(p.divider)).child(
                     div()

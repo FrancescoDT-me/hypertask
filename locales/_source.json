@@ -318,6 +318,66 @@
   "en": "Release notes"
  },
  {
+  "id": "a14b1649",
+  "key": "Compatibility test",
+  "tr": "Compatibility test",
+  "en": "Compatibility test"
+ },
+ {
+  "id": "1acd5a56",
+  "key": "Starting the compatibility test on GitHub",
+  "tr": "Starting the compatibility test on GitHub",
+  "en": "Starting the compatibility test on GitHub"
+ },
+ {
+  "id": "2e23e642",
+  "key": "Compatibility test running on GitHub",
+  "tr": "Compatibility test running on GitHub",
+  "en": "Compatibility test running on GitHub"
+ },
+ {
+  "id": "2d0f912a",
+  "key": "Compatible: this fork's changes apply, and the tests and the build pass",
+  "tr": "Compatible: this fork's changes apply, and the tests and the build pass",
+  "en": "Compatible: this fork's changes apply, and the tests and the build pass"
+ },
+ {
+  "id": "8f1d0a08",
+  "key": "This fork's changes conflict with {version} in {files}",
+  "tr": "This fork's changes conflict with {version} in {files}",
+  "en": "This fork's changes conflict with {version} in {files}"
+ },
+ {
+  "id": "cf87c577",
+  "key": "Compatibility test failed at {step}: {line}",
+  "tr": "Compatibility test failed at {step}: {line}",
+  "en": "Compatibility test failed at {step}: {line}"
+ },
+ {
+  "id": "9a48731f",
+  "key": "Compatibility test failed at {step}",
+  "tr": "Compatibility test failed at {step}",
+  "en": "Compatibility test failed at {step}"
+ },
+ {
+  "id": "3f58e3e5",
+  "key": "Could not reach the compatibility test: {error}",
+  "tr": "Could not reach the compatibility test: {error}",
+  "en": "Could not reach the compatibility test: {error}"
+ },
+ {
+  "id": "7b1b4ea4",
+  "key": "The GitHub CLI (gh) is not signed in: the test starts from the Actions page",
+  "tr": "The GitHub CLI (gh) is not signed in: the test starts from the Actions page",
+  "en": "The GitHub CLI (gh) is not signed in: the test starts from the Actions page"
+ },
+ {
+  "id": "24804c99",
+  "key": "Open on GitHub",
+  "tr": "Open on GitHub",
+  "en": "Open on GitHub"
+ },
+ {
   "id": "8f517045",
   "key": "Performance",
   "tr": "Performance",

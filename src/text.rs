@@ -169,6 +169,36 @@ pub fn fork_check_now() -> &'static str {
 pub fn fork_release_notes() -> &'static str {
     t!("Release notes")
 }
+pub fn fork_compat_test() -> &'static str {
+    t!("Compatibility test")
+}
+pub fn fork_compat_starting() -> &'static str {
+    t!("Starting the compatibility test on GitHub")
+}
+pub fn fork_compat_running() -> &'static str {
+    t!("Compatibility test running on GitHub")
+}
+pub fn fork_compat_passed() -> &'static str {
+    t!("Compatible: this fork's changes apply, and the tests and the build pass")
+}
+pub fn fork_compat_conflict(version: &str, files: &str) -> String {
+    fill(t!("This fork's changes conflict with {version} in {files}"), &[("version", version), ("files", files)])
+}
+pub fn fork_compat_failed(step: &str, line: &str) -> String {
+    fill(t!("Compatibility test failed at {step}: {line}"), &[("step", step), ("line", line)])
+}
+pub fn fork_compat_failed_step(step: &str) -> String {
+    fill(t!("Compatibility test failed at {step}"), &[("step", step)])
+}
+pub fn fork_compat_error(error: &str) -> String {
+    fill(t!("Could not reach the compatibility test: {error}"), &[("error", error)])
+}
+pub fn fork_compat_no_gh() -> &'static str {
+    t!("The GitHub CLI (gh) is not signed in: the test starts from the Actions page")
+}
+pub fn fork_open_run() -> &'static str {
+    t!("Open on GitHub")
+}
 // fork: end
 
 // Pages
