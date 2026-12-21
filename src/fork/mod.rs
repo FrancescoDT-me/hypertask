@@ -2,6 +2,7 @@
 //! update of the original meets this code on those lines at most. Every change is behind a switch of the fork's
 //! Settings page (`settings_page`); all switches off is HyperTask as the original ships it.
 
+pub mod compat;
 pub mod config;
 pub mod settings_page;
 pub mod ui;
