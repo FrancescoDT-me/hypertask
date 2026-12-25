@@ -1,0 +1,51 @@
+name: Fork release
+
+# The fork's own workflow (FrancescoDT-me/hypertask), not the original's. A tag like fork-v0.3.1-1 (the original's tag,
+# then FORK_REVISION of src/fork/mod.rs) builds hypertask.exe for x64 and publishes it as a release with a zip and its
+# SHA-256; the fork's Settings page installs it from there. The tag is pushed by "Update the fork" on that page, or by
+# hand for a new revision on the same base. It does not start with "v", so the original's release.yml stays out of it.
+on:
+  push:
+    tags: ["fork-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version matches the tag
+        run: |
+          $crate = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $rev = (Select-String -Path src/fork/mod.rs -Pattern 'FORK_REVISION: u32 = (\d+);' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:TAG -ne "fork-v$crate-$rev") { throw "tag $env:TAG but the source says fork-v$crate-$rev" }
+          "VERSION=$crate-fork.$rev" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fork-release
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Zip and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory pack | Out-Null
+          Copy-Item target/release/hypertask.exe, LICENSE, README.md pack
+          $zip = "hypertask-$env:VERSION-x64.zip"
+          Compress-Archive -Path pack/* -DestinationPath $zip
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  $zip" | Out-File -Encoding ascii "$zip.sha256"
+          gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --verify-tag --title "HyperTask $env:VERSION" --notes "Personal fork of gelenmedya/hypertask. Installed from the fork's Settings page." $zip "$zip.sha256"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

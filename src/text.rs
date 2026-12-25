@@ -199,6 +199,48 @@ pub fn fork_compat_no_gh() -> &'static str {
 pub fn fork_open_run() -> &'static str {
     t!("Open on GitHub")
 }
+pub fn fork_this_title() -> &'static str {
+    t!("This fork")
+}
+pub fn fork_promote_offer(version: &str) -> String {
+    fill(t!("This fork can move to {version}"), &[("version", version)])
+}
+pub fn fork_promote_confirm(version: &str) -> String {
+    fill(t!("This moves main and custom on GitHub to {version} and publishes a release of this fork. The old custom stays as a tag. Go on?"), &[("version", version)])
+}
+pub fn fork_promote_working(version: &str) -> String {
+    fill(t!("Moving this fork to {version} on GitHub"), &[("version", version)])
+}
+pub fn fork_promote_building() -> &'static str {
+    t!("This fork is moved: GitHub is building its release")
+}
+pub fn fork_promote_build_failed() -> &'static str {
+    t!("This fork is moved, but the build of its release failed")
+}
+pub fn fork_promote_released(version: &str) -> String {
+    fill(t!("This fork is on {version}"), &[("version", version)])
+}
+pub fn fork_promote_failed(error: &str) -> String {
+    fill(t!("Could not move this fork: {error}"), &[("error", error)])
+}
+pub fn fork_promote() -> &'static str {
+    t!("Update the fork")
+}
+pub fn fork_promote_yes() -> &'static str {
+    t!("Move the fork")
+}
+pub fn fork_install_offer(version: &str) -> String {
+    fill(t!("HyperTask {version} is ready to install"), &[("version", version)])
+}
+pub fn fork_installing(version: &str) -> String {
+    fill(t!("Downloading and installing {version}"), &[("version", version)])
+}
+pub fn fork_install_failed(version: &str, error: &str) -> String {
+    fill(t!("Could not install {version}: {error}"), &[("version", version), ("error", error)])
+}
+pub fn fork_install() -> &'static str {
+    t!("Install and restart")
+}
 // fork: end
 
 // Pages

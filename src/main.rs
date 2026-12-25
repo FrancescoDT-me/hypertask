@@ -46,6 +46,7 @@ use gpui_kit::*;
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    if let Some(code) = fork::install::helper() { std::process::exit(code) } // fork: the elevated installer (src/fork/install.rs)
     let args = args::parse(std::env::args().skip(1));
     i18n::init(args.lang.as_deref());
     // The elevated helper (gelenmedya/hypertask#1): it does its one job — the Task Manager replacement's
