@@ -139,6 +139,12 @@ pub fn fork_task_manager_layout() -> &'static str {
 pub fn fork_task_manager_layout_desc() -> &'static str {
     t!("The devices listed on the left with small charts, the chosen one large on the right")
 }
+pub fn fork_one_minute() -> &'static str {
+    t!("1 min")
+}
+pub fn fork_one_hour() -> &'static str {
+    t!("1 h")
+}
 pub fn fork_sensors_pawnio() -> &'static str {
     t!("Processor temperature (PawnIO)")
 }
