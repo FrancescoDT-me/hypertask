@@ -24,6 +24,8 @@ const BUILT: &[Flag] = &[
     Flag::PerfAdvanced,
     // one chart per processor
     Flag::CpuCores,
+    // memory by program
+    Flag::MemoryByProgram,
 ];
 
 /// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
