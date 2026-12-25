@@ -292,7 +292,7 @@ pub(crate) fn whole(s: &str) -> String {
 /// (a rate chart's scale changes with the traffic, so it has to say what the top means), the curve, and an
 /// invisible AreaChart on top for the hover tooltip.
 #[allow(clippy::too_many_arguments)] // a chart's whole state, laid out once per frame
-fn chart(
+pub(crate) fn chart(
     drawing: Drawing,
     device: Device,
     series: Arc<Series>,
@@ -433,6 +433,7 @@ pub fn render(
 ) -> AnyElement {
     let fork_cards = crate::fork::perf::cards(&s, look, cx); // fork:
     let expanded = s.expanded;
+    if let Some(page) = crate::fork::perf::page(&s, look, focus, cx) { return page; } // fork:
     let panels = panels(&s, look);
     // two columns; the GPU panel, last, takes the whole row when it would be alone in it, and an open panel does
     let odd = panels.len() % 2 == 1;

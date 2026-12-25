@@ -46,6 +46,8 @@ pub const EN: &[(&str, &str)] = &[
     ("A line at a chosen level, and a notification when it is crossed for a while", "A line at a chosen level, and a notification when it is crossed for a while"),
     ("Task Manager layout", "Task Manager layout"),
     ("The devices listed on the left with small charts, the chosen one large on the right", "The devices listed on the left with small charts, the chosen one large on the right"),
+    ("1 min", "1 min"),
+    ("1 h", "1 h"),
     ("Processor temperature (PawnIO)", "Processor temperature (PawnIO)"),
     ("Each core's and the package's temperature through the PawnIO driver, when it is installed", "Each core's and the package's temperature through the PawnIO driver, when it is installed"),
     ("NVIDIA graphics (NVAPI)", "NVIDIA graphics (NVAPI)"),

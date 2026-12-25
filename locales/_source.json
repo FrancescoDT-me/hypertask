@@ -258,6 +258,18 @@
   "en": "The devices listed on the left with small charts, the chosen one large on the right"
  },
  {
+  "id": "bfe7be08",
+  "key": "1 min",
+  "tr": "1 min",
+  "en": "1 min"
+ },
+ {
+  "id": "3f5aa514",
+  "key": "1 h",
+  "tr": "1 h",
+  "en": "1 h"
+ },
+ {
   "id": "f1a4db86",
   "key": "Processor temperature (PawnIO)",
   "tr": "Processor temperature (PawnIO)",
