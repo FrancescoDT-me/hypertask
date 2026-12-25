@@ -222,6 +222,18 @@
   "en": "Beside each chart, the programs that use that device the most"
  },
  {
+  "id": "a7a73448",
+  "key": "Show all ({n})",
+  "tr": "Show all ({n})",
+  "en": "Show all ({n})"
+ },
+ {
+  "id": "40e1838d",
+  "key": "Show fewer",
+  "tr": "Show fewer",
+  "en": "Show fewer"
+ },
+ {
   "id": "f864a0f1",
   "key": "Thresholds",
   "tr": "Thresholds",
