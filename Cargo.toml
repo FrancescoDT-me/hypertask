@@ -45,6 +45,7 @@ windows = { version = "0.62", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_Networking_WinHttp", # fork: the update check (src/fork/update.rs)
+    "Win32_Graphics_DXCore", # fork: integrated or dedicated graphics (src/fork/perf/gpu.rs)
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
