@@ -121,6 +121,12 @@ pub fn fork_top_programs() -> &'static str {
 pub fn fork_top_programs_desc() -> &'static str {
     t!("Beside each chart, the programs that use that device the most")
 }
+pub fn fork_show_all(n: usize) -> String {
+    fill(t!("Show all ({n})"), &[("n", &n.to_string())])
+}
+pub fn fork_show_fewer() -> &'static str {
+    t!("Show fewer")
+}
 pub fn fork_thresholds() -> &'static str {
     t!("Thresholds")
 }
