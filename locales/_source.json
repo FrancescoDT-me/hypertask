@@ -378,6 +378,90 @@
   "en": "Open on GitHub"
  },
  {
+  "id": "b4d39467",
+  "key": "This fork",
+  "tr": "This fork",
+  "en": "This fork"
+ },
+ {
+  "id": "6e405451",
+  "key": "This fork can move to {version}",
+  "tr": "This fork can move to {version}",
+  "en": "This fork can move to {version}"
+ },
+ {
+  "id": "6016592e",
+  "key": "This moves main and custom on GitHub to {version} and publishes a release of this fork. The old custom stays as a tag. Go on?",
+  "tr": "This moves main and custom on GitHub to {version} and publishes a release of this fork. The old custom stays as a tag. Go on?",
+  "en": "This moves main and custom on GitHub to {version} and publishes a release of this fork. The old custom stays as a tag. Go on?"
+ },
+ {
+  "id": "cb4c5a8e",
+  "key": "Moving this fork to {version} on GitHub",
+  "tr": "Moving this fork to {version} on GitHub",
+  "en": "Moving this fork to {version} on GitHub"
+ },
+ {
+  "id": "ee85db80",
+  "key": "This fork is moved: GitHub is building its release",
+  "tr": "This fork is moved: GitHub is building its release",
+  "en": "This fork is moved: GitHub is building its release"
+ },
+ {
+  "id": "c6c01f0d",
+  "key": "This fork is moved, but the build of its release failed",
+  "tr": "This fork is moved, but the build of its release failed",
+  "en": "This fork is moved, but the build of its release failed"
+ },
+ {
+  "id": "a7359c14",
+  "key": "This fork is on {version}",
+  "tr": "This fork is on {version}",
+  "en": "This fork is on {version}"
+ },
+ {
+  "id": "fd6300b6",
+  "key": "Could not move this fork: {error}",
+  "tr": "Could not move this fork: {error}",
+  "en": "Could not move this fork: {error}"
+ },
+ {
+  "id": "a8135119",
+  "key": "Update the fork",
+  "tr": "Update the fork",
+  "en": "Update the fork"
+ },
+ {
+  "id": "60bd2539",
+  "key": "Move the fork",
+  "tr": "Move the fork",
+  "en": "Move the fork"
+ },
+ {
+  "id": "09a16665",
+  "key": "HyperTask {version} is ready to install",
+  "tr": "HyperTask {version} is ready to install",
+  "en": "HyperTask {version} is ready to install"
+ },
+ {
+  "id": "175bbd09",
+  "key": "Downloading and installing {version}",
+  "tr": "Downloading and installing {version}",
+  "en": "Downloading and installing {version}"
+ },
+ {
+  "id": "94c99dc0",
+  "key": "Could not install {version}: {error}",
+  "tr": "Could not install {version}: {error}",
+  "en": "Could not install {version}: {error}"
+ },
+ {
+  "id": "95888af2",
+  "key": "Install and restart",
+  "tr": "Install and restart",
+  "en": "Install and restart"
+ },
+ {
   "id": "8f517045",
   "key": "Performance",
   "tr": "Performance",

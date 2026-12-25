@@ -9,6 +9,8 @@ use gpui_kit::*;
 use super::config::{self, Flag, ForkConfig};
 use super::ui;
 use super::compat::{self, Compat};
+use super::install::{self, ForkRelease};
+use super::promote::{self, Promote};
 use super::update::{self, Status};
 use crate::look::Look;
 use crate::look::palette::Palette;
@@ -33,6 +35,19 @@ pub struct SettingsView {
     /// A write is on its way, and another change came while it was.
     saving: bool,
     dirty: bool,
+    /// Where the fork's move to a tag of the original stands, and whether "Update the fork" waits for its yes.
+    promote: (String, Promote),
+    promote_asked: bool,
+    /// The fork's own release to install, and how that goes.
+    release: Option<ForkRelease>,
+    install: Install,
+}
+
+#[derive(PartialEq, Eq)]
+enum Install {
+    Idle,
+    Working,
+    Failed(String),
 }
 
 impl SettingsView {
@@ -50,7 +65,8 @@ impl SettingsView {
             }
         })
         .detach();
-        Self { config: config::current(), palette: Palette::dark(None), perf_open: false, saving: false, dirty: false }
+        Self { config: config::current(), palette: Palette::dark(None), perf_open: false, saving: false, dirty: false,
+            promote: (String::new(), Promote::Unknown), promote_asked: false, release: None, install: Install::Idle }
     }
 
     /// Looks for a new release of the original now, on a thread of its own; the page shows "Checking" meanwhile.
@@ -58,6 +74,7 @@ impl SettingsView {
         if !update::begin() {
             return;
         }
+        self.check_release(cx);
         cx.notify();
         let prereleases = self.config.get(Flag::UpdatePrereleases);
         cx.spawn(async move |this, cx| {
@@ -71,6 +88,178 @@ impl SettingsView {
             });
         })
         .detach();
+    }
+
+    /// Looks for a release of the fork itself to install.
+    fn check_release(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let found = crate::blocking::run("hypertask-fork-release", install::check).await;
+            let _ = this.update(cx, |v, cx| {
+                match found {
+                    // not while one is being installed: the card names it
+                    Some(Ok(release)) if v.install != Install::Working => v.release = release,
+                    Some(Err(e)) => log::warn!("fork release check: {e}"),
+                    _ => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// "Install and restart": download, check, one UAC prompt; then the installed copy starts and this one quits.
+    fn run_install(&mut self, cx: &mut Context<Self>) {
+        let Some(release) = self.release.clone() else { return };
+        if self.install == Install::Working {
+            return;
+        }
+        self.install = Install::Working;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let done = crate::blocking::run("hypertask-fork-install", move || {
+                install::install(&release)?;
+                install::start_installed()
+            })
+            .await
+            .unwrap_or_else(|| Err("the installer stopped".into()));
+            let _ = this.update(cx, |v, cx| match done {
+                Ok(()) => {
+                    // as when the window closes: a trace session outlives its process unless it is stopped
+                    crate::win::netetw::stop();
+                    cx.quit();
+                }
+                Err(e) => {
+                    v.install = Install::Failed(e);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn promote_state(&self, tag: &str) -> Promote {
+        if self.promote.0 == tag { self.promote.1.clone() } else { Promote::Unknown }
+    }
+
+    /// Asks GitHub where the fork's move to `tag` stands, again every `FOLLOW` while its release is being built.
+    fn follow_promote(&mut self, tag: String, cx: &mut Context<Self>) {
+        if matches!(self.promote_state(&tag), Promote::Working | Promote::Building { .. }) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            loop {
+                let t = tag.clone();
+                let Some(found) = crate::blocking::run("hypertask-fork-promote", move || promote::lookup(&t)).await else {
+                    break;
+                };
+                let building = matches!(found, Promote::Building { .. });
+                let shown = this.update(cx, |v, cx| {
+                    // the release appeared while the page watched: offer it
+                    if found == Promote::Released && matches!(v.promote_state(&tag), Promote::Building { .. }) {
+                        v.check_release(cx);
+                    }
+                    v.promote = (tag.clone(), found);
+                    cx.notify();
+                });
+                if shown.is_err() || !building {
+                    break;
+                }
+                cx.background_executor().timer(FOLLOW).await;
+            }
+        })
+        .detach();
+    }
+
+    /// "Move the fork", after "Update the fork": the push to GitHub, then the release's build is followed.
+    fn run_promote(&mut self, tag: String, cx: &mut Context<Self>) {
+        self.promote_asked = false;
+        if self.promote_state(&tag) == Promote::Working {
+            return;
+        }
+        self.promote = (tag.clone(), Promote::Working);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let t = tag.clone();
+            let done = crate::blocking::run("hypertask-fork-promote", move || promote::promote(&t))
+                .await
+                .unwrap_or_else(|| Err("the update stopped".into()));
+            let _ = this.update(cx, |v, cx| {
+                match done {
+                    Ok(()) => {
+                        v.promote.1 = Promote::Unknown;
+                        v.follow_promote(tag, cx);
+                    }
+                    Err(e) => v.promote.1 = Promote::Error(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Under a release whose compatibility test passed: the fork's move to it, asked twice since it rewrites GitHub.
+    fn promote_row(&self, tag: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !matches!(compat::status(tag), Compat::Passed { .. }) {
+            return None;
+        }
+        let p = self.palette;
+        let state = self.promote_state(tag);
+        let asked = self.promote_asked;
+        let (icon, line) = match &state {
+            Promote::Unknown => return None,
+            Promote::NotDone | Promote::Error(_) if asked => ("icons/badge-info.svg", text::fork_promote_confirm(tag)),
+            Promote::NotDone => ("icons/git-fork.svg", text::fork_promote_offer(tag)),
+            Promote::Working => ("icons/refresh-cw.svg", text::fork_promote_working(tag)),
+            Promote::Building { .. } => ("icons/refresh-cw.svg", text::fork_promote_building().to_string()),
+            Promote::BuildFailed { .. } => ("icons/badge-alert.svg", text::fork_promote_build_failed().to_string()),
+            Promote::Released => ("icons/circle-check.svg", text::fork_promote_released(tag)),
+            Promote::Error(e) => ("icons/badge-alert.svg", text::fork_promote_failed(e)),
+        };
+        let mut buttons = Vec::new();
+        if matches!(state, Promote::NotDone | Promote::Error(_)) {
+            let ask = |asked: bool| {
+                let view = cx.entity().downgrade();
+                move |_: &mut Window, cx: &mut App| {
+                    let _ = view.update(cx, |v, cx| {
+                        v.promote_asked = asked;
+                        cx.notify();
+                    });
+                }
+            };
+            if asked {
+                let (view, tag) = (cx.entity().downgrade(), tag.to_string());
+                buttons.push(ui::button("fork-promote-yes", &p, text::fork_promote_yes(), true, true, move |_, cx| {
+                    let tag = tag.clone();
+                    let _ = view.update(cx, |v, cx| v.run_promote(tag, cx));
+                }));
+                buttons.push(ui::button("fork-promote-no", &p, text::cancel(), false, true, ask(false)));
+            } else {
+                buttons.push(ui::button("fork-promote", &p, text::fork_promote(), true, true, ask(true)));
+            }
+        }
+        if let Some(url) = state.url().map(str::to_string) {
+            buttons.push(ui::button("fork-promote-open", &p, text::fork_open_run(), false, true, move |_, _| {
+                super::open_url_owned(url.clone())
+            }));
+        }
+        Some(status_row(&p, icon, line, buttons))
+    }
+
+    /// The fork's own release, when there is one to install.
+    fn release_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let p = self.palette;
+        let version = self.release.as_ref()?.tag.shown();
+        let (icon, line) = match &self.install {
+            Install::Idle => ("icons/circle-arrow-up.svg", text::fork_install_offer(&version)),
+            Install::Working => ("icons/refresh-cw.svg", text::fork_installing(&version)),
+            Install::Failed(e) => ("icons/badge-alert.svg", text::fork_install_failed(&version, e)),
+        };
+        let view = cx.entity().downgrade();
+        let button = ui::button("fork-install", &p, text::fork_install(), true, self.install != Install::Working, move |_, cx| {
+            let _ = view.update(cx, |v, cx| v.run_install(cx));
+        });
+        let body = ui::card_body(&p, icon, text::fork_this_title().into(), None, Some(line.into()), Some(button));
+        Some(ui::shell(&p).child(body).into_any_element())
     }
 
     pub fn set_look(&mut self, look: &Look, cx: &mut Context<Self>) {
@@ -108,6 +297,8 @@ impl SettingsView {
             let _ = this.update(cx, |v, cx| {
                 if found.pending() {
                     v.follow_compat(tag, cx);
+                } else if matches!(found, Compat::Passed { .. }) {
+                    v.follow_promote(tag, cx);
                 }
                 cx.notify();
             });
@@ -159,7 +350,14 @@ impl SettingsView {
                 if !wait {
                     compat::set(&tag, found.clone());
                 }
-                if this.update(cx, |_, cx| cx.notify()).is_err() || (!wait && !found.pending()) {
+                let passed = !wait && matches!(found, Compat::Passed { .. });
+                let shown = this.update(cx, |v, cx| {
+                    if passed {
+                        v.follow_promote(tag.clone(), cx);
+                    }
+                    cx.notify();
+                });
+                if shown.is_err() || (!wait && !found.pending()) {
                     break;
                 }
             }
@@ -186,18 +384,7 @@ impl SettingsView {
             let url = url.to_string();
             ui::button("fork-compat-open", &p, text::fork_open_run(), false, true, move |_, _| super::open_url_owned(url.clone()))
         });
-        Some(
-            h_flex()
-                .pl(px(22.))
-                .pr_4()
-                .py_2()
-                .gap_4()
-                .items_center()
-                .child(ui::icon(icon, 16., p.text_secondary).flex_shrink_0())
-                .child(div().flex_1().min_w_0().whitespace_normal().text_sm().child(line))
-                .children(open)
-                .into_any_element(),
-        )
+        Some(status_row(&p, icon, line, open.into_iter().collect()))
     }
 
     /// What the last check of the original's releases found, with "Check now" or the release's buttons, and the start
@@ -211,6 +398,7 @@ impl SettingsView {
             let _ = view.update(cx, |v, cx| v.check_updates(cx));
         });
         let mut compat_row = None;
+        let mut promote_row = None;
         let (icon, line, notes, controls): (&'static str, String, Option<String>, Vec<AnyElement>) = match &status {
             Status::NotChecked => ("icons/refresh-cw.svg", text::fork_update_not_checked().into(), None, vec![check]),
             Status::Checking => ("icons/refresh-cw.svg", text::fork_update_checking().into(), None, vec![check]),
@@ -234,6 +422,7 @@ impl SettingsView {
                         let _ = view.update(cx, |v, cx| v.run_compat(tag, cx));
                     });
                 compat_row = self.compat_row(&release.tag);
+                promote_row = self.promote_row(&release.tag, cx);
                 let preview = update::notes_preview(&release.notes, 12);
                 ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![test_button, notes_button, check])
             }
@@ -242,6 +431,7 @@ impl SettingsView {
         ui::shell(&p)
             .child(ui::card_body(&p, icon, text::fork_original_title().into(), None, Some(line.into()), Some(control)))
             .when_some(compat_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
+            .when_some(promote_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
             .when_some(notes, |c, notes| {
                 c.child(div().h(px(1.)).bg(p.divider)).child(
                     div()
@@ -304,6 +494,20 @@ impl SettingsView {
     }
 }
 
+/// A line inside a card: an icon, a text, buttons at the right.
+fn status_row(p: &Palette, icon: &'static str, line: String, buttons: Vec<AnyElement>) -> AnyElement {
+    h_flex()
+        .pl(px(22.))
+        .pr_4()
+        .py_2()
+        .gap_4()
+        .items_center()
+        .child(ui::icon(icon, 16., p.text_secondary).flex_shrink_0())
+        .child(div().flex_1().min_w_0().whitespace_normal().text_sm().child(line))
+        .child(h_flex().gap_2().flex_shrink_0().children(buttons))
+        .into_any_element()
+}
+
 fn marker(flag: Flag) -> Option<&'static str> {
     (!BUILT.contains(&flag)).then(text::fork_not_active_yet)
 }
@@ -351,6 +555,7 @@ impl Render for SettingsView {
         rows.push(self.card(Flag::UpdateCheck, cx));
         rows.push(self.card(Flag::UpdatePrereleases, cx));
         rows.push(self.update_status(cx));
+        rows.extend(self.release_card(cx));
 
         rows.push(ui::section(&p, text::tab_performance()));
         let parent_on = self.config.get(Flag::PerfAdvanced);
