@@ -32,6 +32,10 @@ mod composition;
 mod gpu;
 // heaviest programs
 mod top;
+// task manager layout
+mod layout;
+// task manager layout
+mod facts;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -82,6 +86,8 @@ pub struct Data {
     gpu: gpu::Gpus,
     // heaviest programs
     top: top::Top,
+    // task manager layout
+    layout: layout::Layout,
 }
 
 impl std::fmt::Debug for Data {
@@ -302,6 +308,12 @@ fn chart_body(
         }
         _ => original,
     }
+}
+
+// task manager layout
+/// The whole page, when an option draws it its own way.
+pub fn page(s: &PerfState, look: &Look, focus: &FocusHandle, cx: &mut Context<crate::app::TaskManager>) -> Option<AnyElement> {
+    (active(Flag::TaskManagerLayout) && s.snap.is_some()).then(|| layout::page(s, look, focus, cx))
 }
 
 // separate graphics cards
