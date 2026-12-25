@@ -27,6 +27,8 @@ mod stage;
 mod cores;
 // memory by program
 mod programs;
+// memory composition
+mod composition;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -35,12 +37,16 @@ const OPEN_POINTS: usize = 400;
 /// What the options read besides the original's counters, once per collector pass. Travels in `DeviceLoad`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sample {
+    // memory composition
+    lists: Option<composition::Lists>,
 }
 
 /// Called by `pdh::Counters::sample` on the collector's thread. `engines` are the "GPU Engine" counter's instances.
 #[allow(unused_variables)] // only some options read them: without those the rest still builds clean
 pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
     Sample {
+        // memory composition
+        lists: composition::sample(active(Flag::MemoryComposition)),
     }
 }
 
@@ -253,6 +259,11 @@ fn chart_body(
             // memory by program
             if active(Flag::MemoryByProgram) {
                 chart = programs::body(chart, hour, listed, s, look);
+                taller = true;
+            }
+            // memory composition
+            if active(Flag::MemoryComposition) {
+                chart = composition::under(chart, hour || height.is_some(), s, look);
                 taller = true;
             }
             if height.is_some() {

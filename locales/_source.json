@@ -156,6 +156,24 @@
   "en": "A bar under the memory chart: in use, modified, standby, free"
  },
  {
+  "id": "dd13a6b2",
+  "key": "Modified",
+  "tr": "Modified",
+  "en": "Modified"
+ },
+ {
+  "id": "119d9abe",
+  "key": "Standby",
+  "tr": "Standby",
+  "en": "Standby"
+ },
+ {
+  "id": "1c5c36fb",
+  "key": "Free",
+  "tr": "Free",
+  "en": "Free"
+ },
+ {
   "id": "2fe0fbe4",
   "key": "Separate reads and writes",
   "tr": "Separate reads and writes",

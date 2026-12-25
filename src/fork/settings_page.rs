@@ -26,6 +26,8 @@ const BUILT: &[Flag] = &[
     Flag::CpuCores,
     // memory by program
     Flag::MemoryByProgram,
+    // memory composition
+    Flag::MemoryComposition,
 ];
 
 /// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
