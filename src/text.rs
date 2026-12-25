@@ -64,6 +64,9 @@ pub fn fork_cpu_cores() -> &'static str {
 pub fn fork_cpu_cores_desc() -> &'static str {
     t!("The CPU chart becomes a grid with one chart per logical processor")
 }
+pub fn fork_core_load(n: usize, load: &str) -> String {
+    fill(t!("Processor {n}: {load}"), &[("n", &n.to_string()), ("load", load)])
+}
 pub fn fork_kernel_time() -> &'static str {
     t!("Kernel time")
 }

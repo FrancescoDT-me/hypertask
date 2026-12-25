@@ -21,6 +21,7 @@ pub const EN: &[(&str, &str)] = &[
     ("3D, Copy, Video Decode and Video Encode charts in the GPU panel", "3D, Copy, Video Decode and Video Encode charts in the GPU panel"),
     ("One chart per processor", "One chart per processor"),
     ("The CPU chart becomes a grid with one chart per logical processor", "The CPU chart becomes a grid with one chart per logical processor"),
+    ("Processor {n}: {load}", "Processor {n}: {load}"),
     ("Kernel time", "Kernel time"),
     ("The system's share of CPU time in a darker shade", "The system's share of CPU time in a darker shade"),
     ("Memory by program", "Memory by program"),
