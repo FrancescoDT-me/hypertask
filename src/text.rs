@@ -77,7 +77,10 @@ pub fn fork_memory_by_program() -> &'static str {
     t!("Memory by program")
 }
 pub fn fork_memory_by_program_desc() -> &'static str {
-    t!("The memory chart split into the programs that use the most")
+    t!("In the memory chart, the share of the program you pick")
+}
+pub fn fork_mem_system() -> &'static str {
+    t!("System")
 }
 pub fn fork_memory_composition() -> &'static str {
     t!("Memory composition")
