@@ -1,0 +1,268 @@
+//! The Performance page's options: the children of "Advanced performance", each in a file of its own. The original's
+//! files call the functions here and nothing deeper, so one option can be taken out without touching them:
+//! `sample` on the collector's thread, `Data` inside `Histories`, `body`, `replaces` and `cards` on the Performance
+//! page, `page` in its place, `tiles` in the Now strip. With an option off its part of the page is the original's, untouched.
+
+#![allow(dead_code, unused_imports, unused_mut, unused_variables)] // until enough of the options are in
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui_kit::component::v_flex;
+use gpui_kit::*;
+
+use crate::app::{Device, TaskManager};
+use crate::chart::sparkline::Series;
+use crate::fork::config::{Flag, active};
+use crate::history::Histories;
+use crate::look::Look;
+use crate::look::palette::Palette;
+use crate::perf::PerfState;
+use crate::snapshot::{ProcInfo, Snapshot};
+
+// what moves, for all of them
+mod stage;
+
+/// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
+/// drawn again each frame.
+const OPEN_POINTS: usize = 400;
+
+/// What the options read besides the original's counters, once per collector pass. Travels in `DeviceLoad`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sample {
+}
+
+/// Called by `pdh::Counters::sample` on the collector's thread. `engines` are the "GPU Engine" counter's instances.
+#[allow(unused_variables)] // only some options read them: without those the rest still builds clean
+pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
+    Sample {
+    }
+}
+
+/// The options' own histories, kept beside the original's (`Histories::fork`).
+#[derive(Clone, Default)]
+pub struct Data {
+    /// Counts the samples the pages took over: it stands still while they are paused, and so does what is drawn.
+    shown: u64,
+    stage: stage::Stage,
+    /// How high the closed memory panel's body came out in the last frame, legends and all, 0 with none of them. The
+    /// CPU panel beside it is made as high, so no hole is left under it.
+    memory_height: Rc<Cell<f32>>,
+    /// The program picked in the memory panel; `None`: the heaviest.
+    pick: Rc<RefCell<Option<Pick>>>,
+    /// The one the memory chart drew in this frame, picked or not: the list under it marks the same.
+    drawn: Rc<RefCell<Option<Pick>>>,
+}
+
+impl std::fmt::Debug for Data {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "fork::perf::Data({})", self.shown)
+    }
+}
+
+impl Data {
+    /// Every snapshot, also while the pages are paused: the histories have no hole.
+    pub fn push(&mut self, snap: &Snapshot) {
+    }
+
+    /// The pages took over the newest snapshot: what they draw is built again.
+    pub fn show(&mut self) {
+        self.shown += 1;
+    }
+}
+
+/// Something drawn up to 60 times a second but built once per sample, on the first frame that needs it: a page that
+/// is not open costs nothing. `K` is what else it depends on (is the panel open).
+pub struct PerSample<K, V>(RefCell<Option<(u64, K, Rc<V>)>>);
+
+impl<K, V> Default for PerSample<K, V> {
+    fn default() -> Self {
+        Self(RefCell::new(None))
+    }
+}
+
+impl<K: Clone, V> Clone for PerSample<K, V> {
+    fn clone(&self) -> Self {
+        Self(RefCell::new(self.0.borrow().clone()))
+    }
+}
+
+impl<K: PartialEq, V> PerSample<K, V> {
+    /// `build` gets what was there before, to keep what outlives a sample (path caches, each program's colour).
+    fn get(&self, shown: u64, key: K, build: impl FnOnce(Option<&V>) -> V) -> Rc<V> {
+        let mut slot = self.0.borrow_mut();
+        if let Some((at, k, v)) = slot.as_ref()
+            && *at == shown
+            && *k == key
+        {
+            return v.clone();
+        }
+        let v = Rc::new(build(slot.as_ref().map(|(_, _, v)| &**v)));
+        *slot = Some((shown, key, v.clone()));
+        v
+    }
+}
+
+/// A program of the machine: every process of the same name, in lower case.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Pick {
+    /// The memory no program accounts for: the kernel, drivers, and pages several processes share.
+    System,
+    Program(String),
+}
+
+/// The processes Windows keeps memory of its own in: they belong to the system, not among the programs.
+fn is_system(p: &ProcInfo) -> bool {
+    p.pid <= 4 || matches!(p.name.as_str(), "Registry" | "MemCompression" | "Memory Compression" | "Secure System")
+}
+
+/// What is picked, beside `color`: the same hue, lighter on dark and darker on light, so that it stands out by its
+/// brightness too.
+#[allow(dead_code)] // as `can_pick`
+fn highlight(color: Hsla, pal: &Palette) -> Hsla {
+    Hsla { l: if pal.dark { color.l + (1.0 - color.l) * 0.4 } else { color.l * 0.68 }, ..color }
+}
+
+/// What a program is called: its own name for itself, or its file's.
+fn program_label(p: &ProcInfo) -> SharedString {
+    p.description.as_deref().map(str::trim).filter(|d| !d.is_empty()).unwrap_or(&p.name).to_string().into()
+}
+
+/// The LUID in a graphics counter's instance name: `..luid_0x<high>_0x<low>_phys_..`.
+fn luid_in(name: &str) -> Option<u64> {
+    let mut parts = name[name.find("luid_")? + 5..].split('_');
+    let mut hex = || u32::from_str_radix(parts.next()?.trim_start_matches("0x"), 16).ok();
+    Some(u64::from(hex()?) << 32 | u64::from(hex()?))
+}
+
+/// What a panel is about: one of the original's devices, or one graphics card by its LUID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Of {
+    Device(Device),
+    Card(u64),
+}
+
+/// A device of an option's own, for a page that is not the original's grid.
+#[allow(dead_code, clippy::type_complexity)] // the Task Manager layout reads it
+struct Extra {
+    luid: u64,
+    label: String,
+    name: SharedString,
+    value: String,
+    minute: Arc<Series>,
+    /// Its panel is the one opened, as far as its option knows.
+    open: bool,
+    /// Its live figures, then what it is.
+    details: Box<dyn Fn(&PerfState) -> (Vec<String>, Vec<String>)>,
+    chart: Box<dyn Fn(&PerfState, &Look) -> AnyElement>,
+    select: Rc<dyn Fn()>,
+}
+
+/// The devices that stand in for those `replaces` took out.
+#[allow(dead_code, unused_variables)] // as above
+fn extras(s: &PerfState) -> Vec<Extra> {
+    let all: Vec<Vec<Extra>> = vec![
+    ];
+    all.into_iter().flatten().collect()
+}
+
+/// The list of programs under an opened device, if an option has one.
+#[allow(unused_variables)]
+fn list(of: Of, s: &PerfState, look: &Look) -> Option<AnyElement> {
+    let all: Vec<Option<AnyElement>> = vec![
+    ];
+    all.into_iter().flatten().next()
+}
+
+/// Whether `list` has something to say under the memory chart.
+fn has_list() -> bool {
+    [
+        false,
+    ]
+    .contains(&true)
+}
+
+/// Whether picking a program does something in the memory chart.
+#[allow(dead_code)] // the list of programs asks
+fn can_pick() -> bool {
+    [
+        false,
+    ]
+    .contains(&true)
+}
+
+/// The panels that stand in for the original's that an option took out, after the others. The page's first call of a
+/// frame, so the motions' clock moves on here.
+#[allow(unused_variables)]
+pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
+    // the skeleton's sheen is there exactly when animations are on
+    s.histories.fork.stage.begin(s.sheen.is_some(), std::time::Instant::now());
+    let all: Vec<Vec<AnyElement>> = vec![
+    ];
+    all.into_iter().flatten().collect()
+}
+
+/// The body of a device's panel in the original's grid: `original` as it came, or what the options make of it.
+pub fn body(original: AnyElement, device: Device, open: bool, s: &PerfState, look: &Look) -> AnyElement {
+    let chart = chart_body(original, device, open, None, open && has_list(), s, look);
+    let body = match open.then(|| list(Of::Device(device), s, look)).flatten() {
+        Some(list) => v_flex().gap_3().child(chart).child(list).into_any_element(),
+        None => chart,
+    };
+    let stage = &s.histories.fork.stage;
+    if stage.is_empty() {
+        return body;
+    }
+    div().relative().child(body).child(stage.driver()).into_any_element()
+}
+
+/// A device's chart with what the options add to it: the hour or the minute, `height` high where the page sets it, and
+/// `listed` when the programs are listed under it.
+#[allow(unused_variables)]
+fn chart_body(
+    original: AnyElement,
+    device: Device,
+    hour: bool,
+    height: Option<f32>,
+    listed: bool,
+    s: &PerfState,
+    look: &Look,
+) -> AnyElement {
+    let memory_height = &s.histories.fork.memory_height;
+    match device {
+        Device::Memory => {
+            let mut chart = original;
+            let mut taller = false;
+            if height.is_some() {
+                return chart;
+            }
+            if hour || !taller {
+                memory_height.set(0.0);
+                return chart;
+            }
+            measured(chart, memory_height.clone())
+        }
+        _ => original,
+    }
+}
+
+/// `body` as it is, its height told to `height` in every frame.
+fn measured(body: AnyElement, height: Rc<Cell<f32>>) -> AnyElement {
+    let probe = canvas(move |bounds, _, _| height.set(f32::from(bounds.size.height)), |_, _, _, _| {});
+    div().relative().child(body).child(div().absolute().inset_0().child(probe.size_full())).into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PerSample;
+
+    #[test]
+    fn a_view_is_built_once_per_sample_and_again_for_another_key() {
+        let view = PerSample::<bool, u32>::default();
+        assert_eq!(*view.get(1, false, |_| 10), 10);
+        assert_eq!(*view.get(1, false, |_| unreachable!("the same sample is drawn from what is kept")), 10);
+        assert_eq!(*view.get(1, true, |before| before.unwrap() + 1), 11);
+        assert_eq!(*view.get(2, true, |before| before.unwrap() + 1), 12);
+    }
+}

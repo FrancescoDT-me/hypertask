@@ -168,7 +168,14 @@ pub fn expander(
 }
 
 /// A child row inside an expander: no icon, indented under the parent's words. `dimmed` while the parent is off.
-pub fn sub(p: &Palette, title: &'static str, desc: Option<&'static str>, dimmed: bool, control: AnyElement) -> AnyElement {
+pub fn sub(
+    p: &Palette,
+    title: &'static str,
+    marker: Option<&'static str>,
+    desc: Option<&'static str>,
+    dimmed: bool,
+    control: AnyElement,
+) -> AnyElement {
     h_flex()
         .min_h(px(48.))
         .pl(px(56.))
@@ -183,7 +190,13 @@ pub fn sub(p: &Palette, title: &'static str, desc: Option<&'static str>, dimmed:
             v_flex()
                 .flex_1()
                 .min_w(px(WORDS_MIN))
-                .child(div().min_w_0().whitespace_normal().text_sm().child(title))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(div().min_w_0().whitespace_normal().text_sm().child(title))
+                        .when_some(marker, |r, m| r.child(pill(p, m))),
+                )
                 .when_some(desc, |c, d| c.child(div().text_xs().text_color(p.text_secondary).child(d))),
         )
         .child(beside(control))

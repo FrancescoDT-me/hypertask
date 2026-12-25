@@ -201,7 +201,6 @@ pub fn current() -> ForkConfig {
 }
 
 /// Whether a fork feature acts now (see `ForkConfig::active`).
-#[allow(dead_code)] // read by the features of the later phases
 pub fn active(flag: Flag) -> bool {
     current().active(flag)
 }
