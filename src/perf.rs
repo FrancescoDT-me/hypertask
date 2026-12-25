@@ -29,6 +29,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 pub struct PerfState<'a> {
+    pub histories: &'a Histories, // fork: for `fork::perf`
     /// Each device's minute, built once per sample: the charts flow at up to 60 frames a second.
     pub readings: &'a HashMap<Device, Reading>,
     pub drawing: Drawing,
@@ -263,7 +264,7 @@ const PANEL_WIDTH_PX: usize = 1400;
 /// Buckets are counted from the newest point, so a new second joins the newest bucket instead of shifting
 /// every boundary and making the thinned line shimmer as it glides. Returns the drawn points and how many
 /// seconds each one stands for, for [`sparkline`]'s step.
-fn decimated(values: &[f32], width: usize) -> (Vec<f32>, usize) {
+pub(crate) fn decimated(values: &[f32], width: usize) -> (Vec<f32>, usize) {
     if values.len() <= width.max(2) {
         return (values.to_vec(), 1);
     }
@@ -377,6 +378,7 @@ fn panel(p: Panel, expanded: bool, s: &PerfState, look: &Look, cx: &mut Context<
             })
             .into_any_element(),
     };
+    let body = crate::fork::perf::body(body, device, expanded, s, look); // fork:
     v_flex()
         .id(("perf-panel", device.id()))
         .gap_2()
@@ -428,6 +430,7 @@ pub fn render(
     focus: &FocusHandle,
     cx: &mut Context<TaskManager>,
 ) -> AnyElement {
+    let fork_cards = crate::fork::perf::cards(&s, look, cx); // fork:
     let expanded = s.expanded;
     let panels = panels(&s, look);
     // two columns; the GPU panel, last, takes the whole row when it would be alone in it, and an open panel does
@@ -444,6 +447,7 @@ pub fn render(
                 .child(panel(p, open, &s, look, cx))
                 .into_any_element()
         })
+        .chain(fork_cards) // fork:
         .collect::<Vec<_>>();
     div()
         .id("performance")

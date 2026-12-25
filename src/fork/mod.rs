@@ -5,6 +5,7 @@
 pub mod compat;
 pub mod config;
 pub mod install;
+pub mod perf;
 pub mod promote;
 pub mod settings_page;
 pub mod ui;

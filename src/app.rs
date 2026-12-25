@@ -962,6 +962,7 @@ impl TaskManager {
 
     /// The charts' data from the histories as they stand now; done once per sample.
     fn rebuild_readings(&mut self) {
+        self.histories.fork.show(); // fork:
         let devices = devices(self.last.as_deref());
         self.readings = devices.iter().map(|&d| (d, self.histories.reading(d))).collect();
         self.hour = self.expanded.and_then(|d| perf::Hour::of(&self.histories, d));
@@ -1364,6 +1365,7 @@ impl Render for TaskManager {
             // built only while open: a hidden page does no work
             Page::Performance => perf::render(
                 PerfState {
+                    histories: &self.histories, // fork:
                     readings: &self.readings,
                     drawing,
                     caches: &self.panel_caches,
