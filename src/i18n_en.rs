@@ -17,6 +17,8 @@ pub const EN: &[(&str, &str)] = &[
     ("More charts and details on the Performance page. Off: the page stays as the original's", "More charts and details on the Performance page. Off: the page stays as the original's"),
     ("Separate graphics cards", "Separate graphics cards"),
     ("One panel per graphics card, marked integrated or dedicated", "One panel per graphics card, marked integrated or dedicated"),
+    ("Integrated", "Integrated"),
+    ("Dedicated", "Dedicated"),
     ("GPU engines", "GPU engines"),
     ("3D, Copy, Video Decode and Video Encode charts in the GPU panel", "3D, Copy, Video Decode and Video Encode charts in the GPU panel"),
     ("One chart per processor", "One chart per processor"),

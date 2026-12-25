@@ -28,6 +28,8 @@ const BUILT: &[Flag] = &[
     Flag::MemoryByProgram,
     // memory composition
     Flag::MemoryComposition,
+    // separate graphics cards
+    Flag::GpuSplit,
 ];
 
 /// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
