@@ -40,6 +40,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Buttons for 1 min, 5 min, 15 min and 1 h, for every chart", "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart"),
     ("Heaviest programs", "Heaviest programs"),
     ("Beside each chart, the programs that use that device the most", "Beside each chart, the programs that use that device the most"),
+    ("Show all ({n})", "Show all ({n})"),
+    ("Show fewer", "Show fewer"),
     ("Thresholds", "Thresholds"),
     ("A line at a chosen level, and a notification when it is crossed for a while", "A line at a chosen level, and a notification when it is crossed for a while"),
     ("Task Manager layout", "Task Manager layout"),
