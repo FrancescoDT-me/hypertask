@@ -273,8 +273,14 @@ impl Drop for Handle {
     }
 }
 
-/// One HTTPS GET through the system's proxy settings; the body when the answer is 200.
+/// `http_get_limited` for a short answer.
 pub fn http_get(host: &str, path: &str, headers: &[&str]) -> Result<Vec<u8>, String> {
+    http_get_limited(host, path, headers, MAX_REPLY)
+}
+
+/// One HTTPS GET through the system's proxy settings (redirects followed, never to plain HTTP); the body when the
+/// answer is 200 and not over `limit` bytes.
+pub fn http_get_limited(host: &str, path: &str, headers: &[&str], limit: usize) -> Result<Vec<u8>, String> {
     use windows::Win32::Networking::WinHttp::*;
     use windows::core::{PCWSTR, w};
 
@@ -336,7 +342,7 @@ pub fn http_get(host: &str, path: &str, headers: &[&str]) -> Result<Vec<u8>, Str
             if read == 0 {
                 break;
             }
-            if body.len() > MAX_REPLY {
+            if body.len() > limit {
                 return Err(format!("the reply from {host} is too large"));
             }
         }

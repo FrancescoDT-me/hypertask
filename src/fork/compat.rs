@@ -82,7 +82,7 @@ pub fn set(tag: &str, compat: Compat) {
 }
 
 /// Runs `gh` without a console window; its output when it ends well, else the first line it wrote on stderr.
-fn gh(args: &[&str]) -> Result<String, String> {
+pub fn gh(args: &[&str]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let out = Command::new("gh")
@@ -119,6 +119,9 @@ struct Run {
     #[serde(default)]
     conclusion: String,
     url: String,
+    /// The commit of `custom` the run tested.
+    #[serde(default)]
+    head_sha: String,
 }
 
 /// The newest run for `tag` in `gh run list`'s answer (newest first).
@@ -174,13 +177,26 @@ fn failure(annotations: &[Annotation], steps: &[Step], url: &str) -> Compat {
     }
 }
 
+/// The newest run for `tag`, from GitHub.
+fn find_run(tag: &str) -> Result<Option<Run>, String> {
+    let json = gh(&[
+        "run", "list", "-R", REPO, "--workflow", WORKFLOW, "--limit", "30", "--json",
+        "databaseId,displayTitle,status,conclusion,url,headSha",
+    ])?;
+    newest_run(&json, tag)
+}
+
+/// The commit of `custom` the newest test for `tag` ran on; an error unless that test passed.
+pub fn passed_commit(tag: &str) -> Result<String, String> {
+    match find_run(tag)? {
+        Some(run) if run.status == "completed" && run.conclusion == "success" && !run.head_sha.is_empty() => Ok(run.head_sha),
+        _ => Err(format!("no passed compatibility test for {tag}")),
+    }
+}
+
 /// Asks GitHub where the test for `tag` stands.
 pub fn lookup(tag: &str) -> Compat {
-    let list = gh(&[
-        "run", "list", "-R", REPO, "--workflow", WORKFLOW, "--limit", "30", "--json",
-        "databaseId,displayTitle,status,conclusion,url",
-    ]);
-    let run = match list.and_then(|json| newest_run(&json, tag)) {
+    let run = match find_run(tag) {
         Ok(Some(run)) => run,
         Ok(None) => return Compat::NotRun,
         Err(e) => return Compat::Error(e),
