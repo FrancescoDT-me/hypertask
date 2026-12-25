@@ -52,6 +52,12 @@ pub fn fork_gpu_split() -> &'static str {
 pub fn fork_gpu_split_desc() -> &'static str {
     t!("One panel per graphics card, marked integrated or dedicated")
 }
+pub fn fork_gpu_integrated() -> &'static str {
+    t!("Integrated")
+}
+pub fn fork_gpu_dedicated() -> &'static str {
+    t!("Dedicated")
+}
 pub fn fork_gpu_engines() -> &'static str {
     t!("GPU engines")
 }

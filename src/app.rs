@@ -1512,6 +1512,7 @@ impl Render for TaskManager {
                 let strip = (strip_h > 0.5).then(|| {
                     strip::render(
                         StripState {
+                            histories: &self.histories, // fork:
                             snap: self.last.as_deref(),
                             readings: &self.readings,
                             caches: &self.strip_caches,
