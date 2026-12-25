@@ -60,6 +60,7 @@ pub struct GpuMemory {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DeviceLoad {
+    pub fork: crate::fork::perf::Sample, // fork:
     /// Each logical processor, in (group, index) order; empty until the counter has two samples.
     pub cores: Vec<CoreLoad>,
     /// Each network adapter by itself; `net_rx_bps` and `net_tx_bps` are these added up.
@@ -144,6 +145,7 @@ impl Counters {
         let perf = value(self.cpu_perf, NOCAP100);
         let (rx, tx) = (array(self.net_rx), array(self.net_tx));
         DeviceLoad {
+            fork: crate::fork::perf::sample(gpu.as_deref()), // fork:
             cores: cores(array(self.core_time)),
             nics: nics(rx.as_deref(), tx.as_deref()),
             gpu_memory: gpu_memory(array(self.gpu_dedicated), array(self.gpu_shared)),

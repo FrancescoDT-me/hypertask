@@ -88,6 +88,7 @@ static EMPTY: History = History { points: VecDeque::new() };
 /// Every device's retained hour.
 #[derive(Clone, Debug, Default)]
 pub struct Histories {
+    pub fork: crate::fork::perf::Data, // fork:
     pub cpu: History,
     pub mem: History,
     /// Each disk's active time, by its number.
@@ -125,6 +126,7 @@ pub struct NicHistory {
 
 impl Histories {
     pub fn push(&mut self, s: &Snapshot) {
+        self.fork.push(s); // fork:
         self.cpu.push(s.cpu_total);
         if s.mem_total > 0 {
             self.mem.push((s.mem_used as f64 / s.mem_total as f64 * 100.0) as f32);
