@@ -23,6 +23,8 @@ use crate::snapshot::{ProcInfo, Snapshot};
 
 // what moves, for all of them
 mod stage;
+// one chart per processor
+mod cores;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -53,6 +55,8 @@ pub struct Data {
     pick: Rc<RefCell<Option<Pick>>>,
     /// The one the memory chart drew in this frame, picked or not: the list under it marks the same.
     drawn: Rc<RefCell<Option<Pick>>>,
+    // one chart per processor
+    cores: PerSample<bool, cores::View>,
 }
 
 impl std::fmt::Debug for Data {
@@ -231,6 +235,10 @@ fn chart_body(
 ) -> AnyElement {
     let memory_height = &s.histories.fork.memory_height;
     match device {
+        // one chart per processor
+        Device::Cpu if active(Flag::CpuCores) => {
+            cores::body(original, hour, height.unwrap_or(if hour { 200. } else { memory_height.get().max(120.) }), s, look)
+        }
         Device::Memory => {
             let mut chart = original;
             let mut taller = false;

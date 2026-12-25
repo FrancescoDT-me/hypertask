@@ -108,6 +108,12 @@
   "en": "The CPU chart becomes a grid with one chart per logical processor"
  },
  {
+  "id": "4160f8d9",
+  "key": "Processor {n}: {load}",
+  "tr": "Processor {n}: {load}",
+  "en": "Processor {n}: {load}"
+ },
+ {
   "id": "5fdf6dc1",
   "key": "Kernel time",
   "tr": "Kernel time",
