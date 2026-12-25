@@ -18,7 +18,11 @@ use crate::text;
 
 /// The switches whose feature is built. The others are kept and marked "Not active yet" until their phase lands
 /// (`03_docs/piano_modifiche.md` of the fork).
-const BUILT: &[Flag] = &[Flag::UpdateCheck, Flag::UpdatePrereleases];
+const BUILT: &[Flag] = &[
+    Flag::UpdateCheck,
+    Flag::UpdatePrereleases,
+    Flag::PerfAdvanced,
+];
 
 /// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
 const TICK: std::time::Duration = std::time::Duration::from_secs(60);
@@ -563,7 +567,7 @@ impl Render for SettingsView {
             .iter()
             .map(|&flag| {
                 let (title, desc) = words(flag);
-                ui::sub(&p, title, Some(desc), !parent_on, self.switch(flag, cx))
+                ui::sub(&p, title, marker(flag), Some(desc), !parent_on, self.switch(flag, cx))
             })
             .collect();
         let view = cx.entity().downgrade();
