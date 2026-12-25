@@ -88,6 +88,15 @@ pub fn fork_memory_composition() -> &'static str {
 pub fn fork_memory_composition_desc() -> &'static str {
     t!("A bar under the memory chart: in use, modified, standby, free")
 }
+pub fn fork_mem_modified() -> &'static str {
+    t!("Modified")
+}
+pub fn fork_mem_standby() -> &'static str {
+    t!("Standby")
+}
+pub fn fork_mem_free() -> &'static str {
+    t!("Free")
+}
 pub fn fork_read_write_split() -> &'static str {
     t!("Separate reads and writes")
 }
