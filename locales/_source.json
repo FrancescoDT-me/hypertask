@@ -84,6 +84,18 @@
   "en": "One panel per graphics card, marked integrated or dedicated"
  },
  {
+  "id": "fa0237ec",
+  "key": "Integrated",
+  "tr": "Integrated",
+  "en": "Integrated"
+ },
+ {
+  "id": "331c0b62",
+  "key": "Dedicated",
+  "tr": "Dedicated",
+  "en": "Dedicated"
+ },
+ {
   "id": "879c6206",
   "key": "GPU engines",
   "tr": "GPU engines",

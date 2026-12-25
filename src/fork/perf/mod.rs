@@ -3,8 +3,6 @@
 //! `sample` on the collector's thread, `Data` inside `Histories`, `body`, `replaces` and `cards` on the Performance
 //! page, `page` in its place, `tiles` in the Now strip. With an option off its part of the page is the original's, untouched.
 
-#![allow(dead_code, unused_imports, unused_mut, unused_variables)] // until enough of the options are in
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,6 +17,7 @@ use crate::history::Histories;
 use crate::look::Look;
 use crate::look::palette::Palette;
 use crate::perf::PerfState;
+use crate::procs::strip::StripState;
 use crate::snapshot::{ProcInfo, Snapshot};
 
 // what moves, for all of them
@@ -29,6 +28,8 @@ mod cores;
 mod programs;
 // memory composition
 mod composition;
+// separate graphics cards
+mod gpu;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -39,6 +40,8 @@ const OPEN_POINTS: usize = 400;
 pub struct Sample {
     // memory composition
     lists: Option<composition::Lists>,
+    // separate graphics cards
+    gpus: Option<Vec<gpu::Load>>,
 }
 
 /// Called by `pdh::Counters::sample` on the collector's thread. `engines` are the "GPU Engine" counter's instances.
@@ -47,6 +50,8 @@ pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
     Sample {
         // memory composition
         lists: composition::sample(active(Flag::MemoryComposition)),
+        // separate graphics cards
+        gpus: engines.filter(|_| active(Flag::GpuSplit)).map(gpu::loads),
     }
 }
 
@@ -67,6 +72,8 @@ pub struct Data {
     cores: PerSample<bool, cores::View>,
     // memory by program
     programs: programs::Programs,
+    // separate graphics cards
+    gpu: gpu::Gpus,
 }
 
 impl std::fmt::Debug for Data {
@@ -80,6 +87,8 @@ impl Data {
     pub fn push(&mut self, snap: &Snapshot) {
         // memory by program
         self.programs.push(active(Flag::MemoryByProgram), snap);
+        // separate graphics cards
+        self.gpu.push(active(Flag::GpuSplit), snap);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -179,6 +188,8 @@ struct Extra {
 #[allow(dead_code, unused_variables)] // as above
 fn extras(s: &PerfState) -> Vec<Extra> {
     let all: Vec<Vec<Extra>> = vec![
+        // separate graphics cards
+        if gpu::split(s.histories) { gpu::extras(s) } else { Vec::new() },
     ];
     all.into_iter().flatten().collect()
 }
@@ -217,6 +228,8 @@ pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<A
     // the skeleton's sheen is there exactly when animations are on
     s.histories.fork.stage.begin(s.sheen.is_some(), std::time::Instant::now());
     let all: Vec<Vec<AnyElement>> = vec![
+        // separate graphics cards
+        if gpu::split(s.histories) && !active(Flag::TaskManagerLayout) { gpu::cards(s, look, cx) } else { Vec::new() },
     ];
     all.into_iter().flatten().collect()
 }
@@ -277,6 +290,17 @@ fn chart_body(
         }
         _ => original,
     }
+}
+
+// separate graphics cards
+/// Whether `cards` stands in for the device's own panel.
+pub fn replaces(device: Device, histories: &Histories) -> bool {
+    device == Device::Gpu && gpu::split(histories)
+}
+
+/// The Now strip's tiles: `original` as they came, or with an option's own in place of some.
+pub fn tiles(original: Vec<AnyElement>, s: &StripState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
+    if gpu::split(s.histories) { gpu::tiles(original, s, look, cx) } else { original }
 }
 
 /// `body` as it is, its height told to `height` in every frame.

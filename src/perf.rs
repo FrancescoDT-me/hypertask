@@ -323,6 +323,7 @@ pub(crate) fn details(device: Device, snap: &Snapshot) -> Vec<String> {
 fn panels(s: &PerfState, look: &Look) -> Vec<Panel> {
     devices(s.snap)
     .into_iter()
+    .filter(|d| !crate::fork::perf::replaces(*d, s.histories)) // fork:
     .map(|device| {
         let r = s.readings.get(&device).cloned().unwrap_or_else(|| Reading {
             value: text::NO_VALUE.into(),

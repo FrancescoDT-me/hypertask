@@ -329,6 +329,7 @@ fn gpu_widget(s: &StripState, u: &Usage, spills: bool, hot: bool, look: &Look, c
 }
 
 pub struct StripState<'a> {
+    pub histories: &'a crate::history::Histories, // fork: for `fork::perf`
     pub snap: Option<&'a Snapshot>,
     pub readings: &'a HashMap<Device, Reading>,
     /// One per tile: the strip's charts are not the Performance panels'.
@@ -347,6 +348,7 @@ pub struct StripState<'a> {
 
 pub fn render(s: StripState, look: &Look, cx: &mut Context<TaskManager>) -> AnyElement {
     let tiles = Tile::ALL.iter().map(|&tile| one(&s, tile, look, cx)).collect::<Vec<_>>();
+    let tiles = crate::fork::perf::tiles(tiles, &s, look, cx); // fork:
     // the tiles keep their own height while the strip folds: what is under the edge is clipped, not squeezed
     div()
         .h(px(s.height))
