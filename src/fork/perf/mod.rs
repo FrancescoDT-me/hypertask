@@ -30,6 +30,8 @@ mod programs;
 mod composition;
 // separate graphics cards
 mod gpu;
+// heaviest programs
+mod top;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -42,6 +44,8 @@ pub struct Sample {
     lists: Option<composition::Lists>,
     // separate graphics cards
     gpus: Option<Vec<gpu::Load>>,
+    // heaviest programs
+    gpu_programs: Option<Vec<top::GpuUse>>,
 }
 
 /// Called by `pdh::Counters::sample` on the collector's thread. `engines` are the "GPU Engine" counter's instances.
@@ -52,6 +56,8 @@ pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
         lists: composition::sample(active(Flag::MemoryComposition)),
         // separate graphics cards
         gpus: engines.filter(|_| active(Flag::GpuSplit)).map(gpu::loads),
+        // heaviest programs
+        gpu_programs: engines.filter(|_| active(Flag::TopPrograms)).map(top::gpu_uses),
     }
 }
 
@@ -74,6 +80,8 @@ pub struct Data {
     programs: programs::Programs,
     // separate graphics cards
     gpu: gpu::Gpus,
+    // heaviest programs
+    top: top::Top,
 }
 
 impl std::fmt::Debug for Data {
@@ -198,6 +206,8 @@ fn extras(s: &PerfState) -> Vec<Extra> {
 #[allow(unused_variables)]
 fn list(of: Of, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let all: Vec<Option<AnyElement>> = vec![
+        // heaviest programs
+        active(Flag::TopPrograms).then(|| top::list(of, s, look)).flatten(),
     ];
     all.into_iter().flatten().next()
 }
@@ -206,6 +216,8 @@ fn list(of: Of, s: &PerfState, look: &Look) -> Option<AnyElement> {
 fn has_list() -> bool {
     [
         false,
+        // heaviest programs
+        active(Flag::TopPrograms),
     ]
     .contains(&true)
 }
