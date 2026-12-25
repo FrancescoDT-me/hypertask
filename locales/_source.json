@@ -132,10 +132,16 @@
   "en": "Memory by program"
  },
  {
-  "id": "ff9f881d",
-  "key": "The memory chart split into the programs that use the most",
-  "tr": "The memory chart split into the programs that use the most",
-  "en": "The memory chart split into the programs that use the most"
+  "id": "d80ca992",
+  "key": "In the memory chart, the share of the program you pick",
+  "tr": "In the memory chart, the share of the program you pick",
+  "en": "In the memory chart, the share of the program you pick"
+ },
+ {
+  "id": "8f3184bc",
+  "key": "System",
+  "tr": "System",
+  "en": "System"
  },
  {
   "id": "2d274fa0",

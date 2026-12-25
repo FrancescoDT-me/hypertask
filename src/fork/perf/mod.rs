@@ -25,6 +25,8 @@ use crate::snapshot::{ProcInfo, Snapshot};
 mod stage;
 // one chart per processor
 mod cores;
+// memory by program
+mod programs;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -57,6 +59,8 @@ pub struct Data {
     drawn: Rc<RefCell<Option<Pick>>>,
     // one chart per processor
     cores: PerSample<bool, cores::View>,
+    // memory by program
+    programs: programs::Programs,
 }
 
 impl std::fmt::Debug for Data {
@@ -68,6 +72,8 @@ impl std::fmt::Debug for Data {
 impl Data {
     /// Every snapshot, also while the pages are paused: the histories have no hole.
     pub fn push(&mut self, snap: &Snapshot) {
+        // memory by program
+        self.programs.push(active(Flag::MemoryByProgram), snap);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -192,6 +198,8 @@ fn has_list() -> bool {
 fn can_pick() -> bool {
     [
         false,
+        // memory by program
+        active(Flag::MemoryByProgram),
     ]
     .contains(&true)
 }
@@ -242,6 +250,11 @@ fn chart_body(
         Device::Memory => {
             let mut chart = original;
             let mut taller = false;
+            // memory by program
+            if active(Flag::MemoryByProgram) {
+                chart = programs::body(chart, hour, listed, s, look);
+                taller = true;
+            }
             if height.is_some() {
                 return chart;
             }
