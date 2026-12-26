@@ -119,7 +119,8 @@ pub fn used(p: &ProcInfo, of: Of) -> Option<f64> {
         Of::Device(Device::Disk(_)) => Some(p.io_bps as f64),
         Of::Device(Device::Network) => p.net_bps.map(|b| b as f64),
         Of::Device(Device::Gpu) => Some(f64::from(p.gpu)),
-        Of::Card(_) => None,
+        // its panel lists the components, not the programs
+        Of::Device(Device::Power) | Of::Card(_) => None,
     }
 }
 
@@ -128,6 +129,7 @@ pub fn figure(of: Of, v: f64) -> String {
         Of::Device(Device::Memory) => format::bytes(v as u64),
         Of::Device(Device::Disk(_)) => format::rate(v as u64),
         Of::Device(Device::Network) => format::bits(v as u64),
+        Of::Device(Device::Power) => format::watts(v as f32),
         Of::Device(Device::Cpu | Device::Gpu) | Of::Card(_) => format::percent(v as f32),
     }
 }
@@ -245,6 +247,7 @@ pub fn list(of: Of, s: &PerfState, look: &Look) -> Option<AnyElement> {
         Device::Disk(_) => text::col_io(),
         Device::Network => text::col_network(),
         Device::Gpu => text::col_gpu(),
+        Device::Power => text::card_power(),
     };
     let use_heading = heading(Column::Use, use_label).when(matches!(device, Device::Disk(_)), |el| {
         el.tooltip(|window, cx| Tooltip::new(text::col_io_tooltip()).build(window, cx))

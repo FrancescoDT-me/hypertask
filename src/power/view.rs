@@ -51,7 +51,7 @@ pub struct PowerPanel {
     pub usb: Option<UsbPower>,
     usb_at: Option<Instant>,
     /// The charts, built once per sample: the minute for a closed card, the hour for an opened one.
-    minute: Option<Arc<Stacked>>,
+    pub minute: Option<Arc<Stacked>>, // fork: `pub`, for `fork::perf::layout`
     hour_chart: Option<(Arc<Stacked>, Arc<Vec<f32>>)>,
     cache: StackCache,
     /// The last sample's minute, and an opened panel's day: each minute's mean total, `None` where nothing was recorded.

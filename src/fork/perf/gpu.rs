@@ -295,7 +295,8 @@ pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<A
             let full = is_open || (last_alone && i + 1 == views.len());
             div()
                 .p_1()
-                .w(relative(if full { 1.0 } else { 0.5 }))
+                .flex_basis(relative(if full { 1.0 } else { 0.5 }))
+                .flex_grow(1.)
                 .child(card(i, v, is_open, s, look, cx))
                 .into_any_element()
         })
