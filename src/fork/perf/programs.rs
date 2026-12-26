@@ -295,14 +295,29 @@ impl Programs {
             *self = Self::default();
         }
     }
+
+    /// The program marked in the chart, and its memory `back` seconds before the newest, bytes.
+    pub fn marked(&self, back: usize) -> Option<(SharedString, u64)> {
+        let view = self.turn.borrow().view.clone()?;
+        let second = self.history.seconds.get(self.history.seconds.len().checked_sub(back + 1)?)?;
+        let bytes = f64::from(share(second, view.which)) / 100.0 * self.history.total as f64;
+        Some((view.label.clone(), bytes as u64))
+    }
 }
 
-/// `listed`: the programs are listed under the panel and picked there.
-pub fn body(original: AnyElement, span: usize, listed: bool, s: &PerfState, look: &Look) -> AnyElement {
+/// `over` lies on the chart, above the share. `listed`: the programs are listed under the panel and picked there.
+pub fn body(
+    original: AnyElement,
+    over: Option<AnyElement>,
+    span: usize,
+    listed: bool,
+    s: &PerfState,
+    look: &Look,
+) -> AnyElement {
     let data = &s.histories.fork;
     let history = &data.programs.history;
     if history.seconds.len() < 2 {
-        return original;
+        return super::under(original, over);
     }
     let pal = &look.palette;
     let picked = data.pick.borrow().clone();
@@ -394,7 +409,7 @@ pub fn body(original: AnyElement, span: usize, listed: bool, s: &PerfState, look
     // takes no mouse events of its own.
     v_flex()
         .gap_2()
-        .child(div().relative().child(original).child(div().absolute().inset_0().child(band)).child(caption))
+        .child(div().relative().child(original).child(div().absolute().inset_0().child(band)).child(caption).children(over))
         .children(names)
         .into_any_element()
 }
