@@ -6,7 +6,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::config::{self, Flag, ForkConfig};
+use super::config::{self, Flag, ForkConfig, Limits};
 use super::ui;
 use super::compat::{self, Compat};
 use super::install::{self, ForkRelease};
@@ -14,7 +14,7 @@ use super::promote::{self, Promote};
 use super::update::{self, Status};
 use crate::look::Look;
 use crate::look::palette::Palette;
-use crate::text;
+use crate::{format, text};
 
 /// The switches whose feature is built. The others are kept and marked "Not active yet" until their phase lands
 /// (`03_docs/piano_modifiche.md` of the fork).
@@ -40,6 +40,8 @@ const BUILT: &[Flag] = &[
     Flag::KernelTime,
     // gpu engines
     Flag::GpuEngines,
+    // thresholds
+    Flag::Thresholds,
     // details under the pointer
     Flag::HoverCards,
     // task manager layout
@@ -516,6 +518,43 @@ impl SettingsView {
         })
     }
 
+    // thresholds
+    /// Under its switch: each kind of device's level, and how long before the notification.
+    fn limits(&self, dimmed: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let (p, limits) = (self.palette, self.config.limits);
+        let row = |id: &'static str, title: SharedString, value: String, ends: (bool, bool), next: fn(&mut Limits, usize, bool), i: usize| {
+            let view = cx.entity().downgrade();
+            let control = ui::stepper(id, &p, value, ends, move |up, _, cx| {
+                let _ = view.update(cx, |v, cx| {
+                    let mut limits = v.config.limits;
+                    next(&mut limits, i, up);
+                    v.config = config::set_limits(limits);
+                    v.save(cx);
+                    cx.notify();
+                });
+            });
+            ui::sub(&p, title, None, None, dimmed, control)
+        };
+        let devices = [text::card_cpu(), text::card_memory(), text::tile_disk(), text::card_gpu()];
+        let ids = ["fork-limit-cpu", "fork-limit-memory", "fork-limit-disk", "fork-limit-gpu"];
+        let mut rows: Vec<AnyElement> = limits
+            .levels
+            .into_iter()
+            .enumerate()
+            .map(|(i, level)| {
+                let value = if level == 0 { text::fork_off().to_string() } else { crate::perf::whole(&format::percent(level.into())) };
+                let ends = (Limits::step(level, false) != level, Limits::step(level, true) != level);
+                let title = text::fork_threshold(devices[i]).into();
+                row(ids[i], title, value, ends, |l, i, up| l.levels[i] = Limits::step(l.levels[i], up), i)
+            })
+            .collect();
+        let s = limits.seconds;
+        let ends = (Limits::step_seconds(s, false) != s, Limits::step_seconds(s, true) != s);
+        let next = |l: &mut Limits, _: usize, up: bool| l.seconds = Limits::step_seconds(l.seconds, up);
+        rows.push(row("fork-limit-time", text::fork_notify_after().into(), text::fork_seconds(s), ends, next, 0));
+        rows
+    }
+
     fn card(&self, flag: Flag, cx: &mut Context<Self>) -> AnyElement {
         let (title, desc) = words(flag);
         ui::card(&self.palette, flag_icon(flag), title, marker(flag), Some(desc), self.switch(flag, cx))
@@ -590,9 +629,14 @@ impl Render for SettingsView {
         let parent_on = self.config.get(Flag::PerfAdvanced);
         let children = Flag::PERF_CHILDREN
             .iter()
-            .map(|&flag| {
+            .flat_map(|&flag| {
                 let (title, desc) = words(flag);
-                ui::sub(&p, title, marker(flag), Some(desc), !parent_on, self.switch(flag, cx))
+                let mut rows = vec![ui::sub(&p, title, marker(flag), Some(desc), !parent_on, self.switch(flag, cx))];
+                // thresholds
+                if flag == Flag::Thresholds && self.config.get(flag) {
+                    rows.extend(self.limits(!parent_on, cx));
+                }
+                rows
             })
             .collect();
         let view = cx.entity().downgrade();

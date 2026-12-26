@@ -113,15 +113,72 @@ impl Flag {
     }
 }
 
+/// What "Thresholds" watches: a level for each kind of device, percent (0: none), and how long one is above it before
+/// Windows is asked to say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// In the order of `Limits::KEYS`.
+    pub levels: [u8; 4],
+    pub seconds: u16,
+}
+
+impl Limits {
+    pub const KEYS: [&str; 4] = ["cpu", "memory", "disk", "gpu"];
+    pub const SECONDS: [u16; 7] = [5, 10, 20, 30, 60, 120, 300];
+    const LOWEST: u8 = 50;
+    const HIGHEST: u8 = 95;
+    const STEP: u8 = 5;
+
+    /// The next level up or down; under the lowest there is none.
+    pub fn step(level: u8, up: bool) -> u8 {
+        match (level, up) {
+            (0, true) => Self::LOWEST,
+            (0, false) => 0,
+            (l, true) => (l + Self::STEP).min(Self::HIGHEST),
+            (l, false) if l <= Self::LOWEST => 0,
+            (l, false) => l - Self::STEP,
+        }
+    }
+
+    pub fn step_seconds(now: u16, up: bool) -> u16 {
+        let all = Self::SECONDS;
+        let next = if up { all.iter().find(|s| **s > now) } else { all.iter().rev().find(|s| **s < now) };
+        next.copied().unwrap_or(now)
+    }
+
+    /// A number that is missing, of another type or out of range gives the default for it alone.
+    fn parse(table: Option<&toml::Table>) -> Limits {
+        let mut limits = Limits::default();
+        let number = |key: &str| table.and_then(|t| t.get(key)).and_then(toml::Value::as_integer);
+        for (level, key) in limits.levels.iter_mut().zip(Self::KEYS) {
+            if let Some(n) = number(key).and_then(|n| u8::try_from(n).ok()).filter(|n| *n <= 100) {
+                *level = n;
+            }
+        }
+        if let Some(n) = number("seconds").and_then(|n| u16::try_from(n).ok()).filter(|n| (1..=3600).contains(n)) {
+            limits.seconds = n;
+        }
+        limits
+    }
+}
+
+impl Default for Limits {
+    /// A disk or a graphics card at its limit is at work, not in trouble: those two are off.
+    fn default() -> Self {
+        Self { levels: [90, 90, 0, 0], seconds: 30 }
+    }
+}
+
 /// The value of every switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ForkConfig {
     on: [bool; Flag::ALL.len()],
+    pub limits: Limits,
 }
 
 impl Default for ForkConfig {
     fn default() -> Self {
-        Self { on: Flag::ALL.map(Flag::default_on) }
+        Self { on: Flag::ALL.map(Flag::default_on), limits: Limits::default() }
     }
 }
 
@@ -157,6 +214,7 @@ impl ForkConfig {
                 config.set(flag, on);
             }
         }
+        config.limits = Limits::parse(table.get("thresholds").and_then(toml::Value::as_table));
         config
     }
 
@@ -170,6 +228,12 @@ impl ForkConfig {
                 t.insert(flag.key().into(), toml::Value::Boolean(self.get(flag)));
             }
         }
+        let mut limits = toml::Table::new();
+        for (key, level) in Limits::KEYS.into_iter().zip(self.limits.levels) {
+            limits.insert(key.into(), toml::Value::Integer(level.into()));
+        }
+        limits.insert("seconds".into(), toml::Value::Integer(self.limits.seconds.into()));
+        root.insert("thresholds".into(), toml::Value::Table(limits));
         let mut text = String::from("# HyperTask fork: the switches of its Settings page. Off = HyperTask as the original.\n");
         text.push_str(&toml::to_string_pretty(&root).unwrap_or_default());
         text
@@ -219,9 +283,35 @@ pub fn set(flag: Flag, on: bool) -> ForkConfig {
     *guard
 }
 
+/// Changes the thresholds for the running program; the caller writes the file.
+pub fn set_limits(limits: Limits) -> ForkConfig {
+    let mut guard = match CURRENT.write() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    guard.limits = limits;
+    *guard
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_thresholds_read_back_and_a_wrong_number_costs_only_itself() {
+        let c = ForkConfig { limits: Limits { levels: [0, 85, 95, 50], seconds: 120 }, ..Default::default() };
+        assert_eq!(ForkConfig::parse(&c.to_toml()), c);
+        let l = ForkConfig::parse("[thresholds]\ncpu = 300\nmemory = \"x\"\ndisk = 70\nseconds = 0\n").limits;
+        assert_eq!(l, Limits { levels: [90, 90, 70, 0], seconds: 30 });
+    }
+
+    #[test]
+    fn a_level_steps_from_none_to_the_highest_and_back() {
+        let up: Vec<u8> = std::iter::successors(Some(0), |l| Some(Limits::step(*l, true))).take(12).collect();
+        assert_eq!((up[1], up[2], up[10], up[11]), (50, 55, 95, 95));
+        assert_eq!((Limits::step(50, false), Limits::step(0, false), Limits::step(90, false)), (0, 0, 85));
+        assert_eq!((Limits::step_seconds(30, true), Limits::step_seconds(5, false), Limits::step_seconds(45, false)), (60, 5, 30));
+    }
 
     #[test]
     fn a_missing_or_damaged_file_gives_the_defaults() {

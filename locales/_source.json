@@ -294,6 +294,36 @@
   "en": "A line at a chosen level, and a notification when it is crossed for a while"
  },
  {
+  "id": "b3a99934",
+  "key": "Threshold: {what}",
+  "tr": "Threshold: {what}",
+  "en": "Threshold: {what}"
+ },
+ {
+  "id": "c4aa34de",
+  "key": "Notify after",
+  "tr": "Notify after",
+  "en": "Notify after"
+ },
+ {
+  "id": "37ea8f6e",
+  "key": "{n} s",
+  "tr": "{n} s",
+  "en": "{n} s"
+ },
+ {
+  "id": "69179250",
+  "key": "{device} above {level} for {time}",
+  "tr": "{device} above {level} for {time}",
+  "en": "{device} above {level} for {time}"
+ },
+ {
+  "id": "34b1b80d",
+  "key": "Now {load}",
+  "tr": "Now {load}",
+  "en": "Now {load}"
+ },
+ {
   "id": "bcb9de3b",
   "key": "Task Manager layout",
   "tr": "Task Manager layout",

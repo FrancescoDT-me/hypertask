@@ -20,6 +20,9 @@ use crate::perf::{ChartSize, PerfState, decimated};
 use crate::procs::strip::StripState;
 use crate::snapshot::{ProcInfo, Snapshot};
 
+// thresholds
+pub use limits::watches;
+
 // what moves, for all of them
 mod stage;
 // one chart per processor
@@ -44,6 +47,8 @@ mod pairs;
 mod kernel;
 // gpu engines
 mod engines;
+// thresholds
+mod limits;
 // details under the pointer
 mod hover;
 // details under the pointer
@@ -122,6 +127,8 @@ pub struct Data {
     kernel: kernel::Kernel,
     // gpu engines
     engines: engines::Engines,
+    // thresholds
+    watch: limits::Watch,
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
@@ -149,6 +156,8 @@ impl Data {
         self.kernel.push(active(Flag::KernelTime), snap);
         // gpu engines
         self.engines.push(active(Flag::GpuEngines), snap);
+        // thresholds
+        self.watch.push(watches(), snap);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -263,9 +272,11 @@ pub fn tooltip(original: impl IntoElement) -> AnyElement {
     if active(Flag::HoverCards) { Empty.into_any_element() } else { original.into_any_element() }
 }
 
-/// What the options lay over a chart: the details under the pointer.
+/// What the options lay over a chart: the threshold's line, the details under the pointer.
 fn over(on: hover::Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let all = [
+        // thresholds
+        limits::line(&on, look),
         // details under the pointer
         hover::over(on, s, look),
     ];

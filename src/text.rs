@@ -157,6 +157,21 @@ pub fn fork_thresholds() -> &'static str {
 pub fn fork_thresholds_desc() -> &'static str {
     t!("A line at a chosen level, and a notification when it is crossed for a while")
 }
+pub fn fork_threshold(what: &str) -> String {
+    fill(t!("Threshold: {what}"), &[("what", what)])
+}
+pub fn fork_notify_after() -> &'static str {
+    t!("Notify after")
+}
+pub fn fork_seconds(n: u16) -> String {
+    fill(t!("{n} s"), &[("n", &n.to_string())])
+}
+pub fn fork_threshold_crossed(device: &str, level: &str, time: &str) -> String {
+    fill(t!("{device} above {level} for {time}"), &[("device", device), ("level", level), ("time", time)])
+}
+pub fn fork_threshold_now(load: &str) -> String {
+    fill(t!("Now {load}"), &[("load", load)])
+}
 pub fn fork_task_manager_layout() -> &'static str {
     t!("Task Manager layout")
 }

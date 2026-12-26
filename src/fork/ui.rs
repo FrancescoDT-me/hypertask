@@ -207,7 +207,7 @@ pub fn expander(
 /// A child row inside an expander: no icon, indented under the parent's words. `dimmed` while the parent is off.
 pub fn sub(
     p: &Palette,
-    title: &'static str,
+    title: impl Into<SharedString>,
     marker: Option<&'static str>,
     desc: Option<&'static str>,
     dimmed: bool,
@@ -231,7 +231,7 @@ pub fn sub(
                     h_flex()
                         .gap_2()
                         .items_center()
-                        .child(div().min_w_0().whitespace_normal().text_sm().child(title))
+                        .child(div().min_w_0().whitespace_normal().text_sm().child(title.into()))
                         .when_some(marker, |r, m| r.child(pill(p, m))),
                 )
                 .when_some(desc, |c, d| c.child(div().text_xs().text_color(p.text_secondary).child(d))),
@@ -288,6 +288,24 @@ pub fn info_row(p: &Palette, icon_path: &'static str, title: &'static str, value
             desc,
             Some(div().text_sm().text_color(p.text_secondary).child(value).into_any_element()),
         ))
+        .into_any_element()
+}
+
+/// A value between a minus and a plus.
+pub fn stepper(
+    id: &'static str,
+    p: &Palette,
+    value: String,
+    (less, more): (bool, bool),
+    step: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
+) -> AnyElement {
+    let (down, up) = (step.clone(), step);
+    h_flex()
+        .gap_1()
+        .items_center()
+        .child(button((id, 0usize), p, "\u{2212}", false, less, move |window, cx| down(false, window, cx)))
+        .child(div().w(px(64.)).text_center().text_sm().font_features(text::tabular_digits()).child(value))
+        .child(button((id, 1usize), p, "+", false, more, move |window, cx| up(true, window, cx)))
         .into_any_element()
 }
 

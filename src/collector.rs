@@ -123,7 +123,8 @@ pub fn spawn() -> mpsc::Receiver<Arc<Snapshot>> {
             let mut pacer = Pacer::new(Instant::now());
             loop {
                 let started = Instant::now();
-                let step = pacer.step(appinfo::own_window_shown(), state.background_need, started);
+                let need = state.background_need || crate::fork::perf::watches(); // fork: thresholds
+                let step = pacer.step(appinfo::own_window_shown(), need, started);
                 ASLEEP.store(matches!(step, Step::Wait(_)) && pacer.slept, Ordering::Relaxed);
                 let publish = match step {
                     Step::Wait(d) => {

@@ -9,7 +9,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::hover::{Chart, Subject};
-use super::{Flag, OPEN_POINTS, active, highlight, kernel, newest, over};
+use super::{Flag, OPEN_POINTS, active, highlight, kernel, limits, newest, over};
+use crate::app::Device;
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
 use crate::history::History;
@@ -135,8 +136,8 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
             })
             .into_any_element()
     };
-    // kernel time: what the small charts have no room to say
-    let named = [kernel::legend(s, look).map(IntoElement::into_any_element)];
+    // kernel time, thresholds: what the small charts have no room to say
+    let named = [kernel::legend(s, look).map(IntoElement::into_any_element), limits::legend(Device::Cpu).map(IntoElement::into_any_element)];
     let named: Vec<AnyElement> = named.into_iter().flatten().collect();
     let row = if named.is_empty() { 0. } else { LEGEND };
     v_flex()
