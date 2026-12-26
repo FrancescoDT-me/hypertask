@@ -1537,7 +1537,12 @@ impl Render for TaskManager {
             Page::Services => self.services.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             Page::Startup => self.startup.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             Page::Connections => self.connections.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
-            Page::Settings => self.fork_settings.clone().into_any_element(), // fork:
+            // fork: its icons turn only with animations on
+            Page::Settings => {
+                let motion = self.motion(cx);
+                self.fork_settings.update(cx, |s, _| s.motion = motion);
+                self.fork_settings.clone().into_any_element()
+            }
             Page::Sensors => {
                 let mhz = self.last.as_deref().and_then(|s| s.devices.cpu_mhz);
                 self.sensors.update(cx, |s, cx| s.set_cpu_mhz(mhz, cx));

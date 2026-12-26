@@ -3,7 +3,8 @@
 //! `Palette`, without rustyfiles' search marks, liquid glass and long-description folding, so a setting looks the same
 //! in both programs.
 
-use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -19,6 +20,19 @@ const WORDS_MIN: f32 = 120.;
 /// One of gpui-kit's embedded icons by its file, as the rail draws them (`icons/<name>.svg`).
 pub fn icon(path: &'static str, size: f32, color: Hsla) -> Icon {
     Icon::new(IconName::Info).path(path).size(px(size)).text_color(color)
+}
+
+/// The icon of something that is still going on: a ring that turns, for as long as it is drawn.
+pub const WAITING: &str = "icons/loader-circle.svg";
+
+/// The icon of a state: `WAITING` turns, but with animations off; every other stands still.
+pub fn state_icon(path: &'static str, size: f32, color: Hsla, motion: bool) -> AnyElement {
+    let icon = icon(path, size, color);
+    if path == WAITING && motion {
+        let turning = Spinner::new().icon(icon).with_size(px(size)).color(color).ease(|t| t);
+        return div().flex_shrink_0().child(turning).into_any_element();
+    }
+    icon.flex_shrink_0().into_any_element()
 }
 
 /// A Windows 11 switch with its state word ("On"/"Off") on the left. Tab reaches it, a click flips it.
@@ -91,6 +105,29 @@ pub fn card_body(
     desc: Option<SharedString>,
     control: Option<AnyElement>,
 ) -> Div {
+    row(p, state_icon(icon_path, 18., p.text, false), title, marker, desc, control)
+}
+
+/// A card's row for something that may be going on (`state_icon`).
+pub fn state_body(
+    p: &Palette,
+    icon_path: &'static str,
+    motion: bool,
+    title: SharedString,
+    desc: SharedString,
+    control: AnyElement,
+) -> Div {
+    row(p, state_icon(icon_path, 18., p.text, motion), title, None, Some(desc), Some(control))
+}
+
+fn row(
+    p: &Palette,
+    icon: AnyElement,
+    title: SharedString,
+    marker: Option<&'static str>,
+    desc: Option<SharedString>,
+    control: Option<AnyElement>,
+) -> Div {
     h_flex()
         .min_h(px(64.))
         .px_4()
@@ -105,7 +142,7 @@ pub fn card_body(
                 .min_w(px(WORDS_MIN + 34.))
                 .gap_4()
                 .items_center()
-                .child(icon(icon_path, 18., p.text).flex_shrink_0())
+                .child(icon)
                 .child(words(p, title, marker, desc)),
         )
         .children(control.map(beside))
