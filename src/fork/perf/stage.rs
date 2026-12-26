@@ -30,6 +30,8 @@ pub enum Key {
     Panel(Of),
     /// Its chart, after another span of time was chosen, in seconds.
     Chart(Of, usize),
+    /// The card under the pointer coming up.
+    Hover,
     /// The memory chart's share moving to another place, counted.
     Share(u64),
     /// A part of the memory's bar.

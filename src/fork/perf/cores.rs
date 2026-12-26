@@ -8,7 +8,8 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{OPEN_POINTS, newest};
+use super::hover::{self, Chart};
+use super::{Flag, OPEN_POINTS, active, newest};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
 use crate::history::History;
@@ -99,7 +100,15 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
                     .child(i.to_string())
                     .when(cols <= FIGURE_COLUMNS, |el| el.child(div().text_color(pal.text_secondary).child(load))),
             )
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .map(|el| {
+                // details under the pointer
+                if active(Flag::HoverCards) {
+                    let title = text::fork_processor(i);
+                    let on = hover::Subject { chart: Chart::Core(i), title, series: &c.series, history: cores.get(i), color };
+                    return el.children(hover::over(on, s, look));
+                }
+                el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            })
             .into_any_element()
     };
     v_flex()

@@ -115,6 +115,27 @@ pub fn fork_time_window() -> &'static str {
 pub fn fork_time_window_desc() -> &'static str {
     t!("In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h")
 }
+pub fn fork_hover_cards() -> &'static str {
+    t!("Details under the pointer")
+}
+pub fn fork_hover_cards_desc() -> &'static str {
+    t!("On every chart, a card for the moment under the pointer: its time, the average and the peak, and the programs that used the device the most")
+}
+pub fn fork_average() -> &'static str {
+    t!("Average")
+}
+pub fn fork_peak() -> &'static str {
+    t!("Peak")
+}
+pub fn fork_not_measured() -> &'static str {
+    t!("HyperTask was not measuring yet")
+}
+pub fn fork_all_processors() -> &'static str {
+    t!("All processors")
+}
+pub fn fork_processor(n: usize) -> String {
+    fill(t!("Processor {n}"), &[("n", &n.to_string())])
+}
 pub fn fork_top_programs() -> &'static str {
     t!("Heaviest programs")
 }
