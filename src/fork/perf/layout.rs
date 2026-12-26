@@ -19,8 +19,9 @@ use gpui_kit::*;
 
 use super::facts::{self, Facts};
 use super::stage::Key;
-use super::{Extra, Flag, Of, active, chart_body, drawn, engines, extras, has_list, list, power};
+use super::{Extra, Flag, Of, active, chart_body, drawn, engines, extras, has_list, list, nav, power};
 use crate::app::{Device, TaskManager, device_color, device_label, devices};
+use crate::chart::flow::Drawing;
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::empty;
 use crate::format;
@@ -47,6 +48,14 @@ pub struct Layout {
 impl Layout {
     pub fn long_span(&self) -> usize {
         self.long.get().filter(|_| active(Flag::TimeWindow) && active(Flag::TaskManagerLayout)).unwrap_or(RETAINED)
+    }
+
+    /// The graphics card that is the chosen device.
+    pub fn card(&self) -> Option<u64> {
+        match self.chosen.get() {
+            Some(Of::Card(luid)) => Some(luid),
+            _ => None,
+        }
     }
 }
 
@@ -226,6 +235,13 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     let open = s.expanded == Some(device);
     let layout = &s.histories.fork.layout;
     let span = if open { layout.long_span() } else { POINTS };
+    // zoom and navigation: a stretch of its own in place of the span the buttons say; one in the past stands still
+    let nav = &s.histories.fork.nav;
+    let window = nav.window();
+    let span = window.map_or(span, |w| w.span);
+    let flowing = s;
+    let still = window.and_then(|w| w.end).map(|_| standing(s));
+    let s = still.as_ref().unwrap_or(s);
     let color = device_color(device, &look.metrics);
     let power = device == Device::Power;
     let (name, facts, body) = match &item.extra {
@@ -269,8 +285,11 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     let buttons = spans.into_iter().map(|(label, seconds)| {
         let long = layout.long.clone();
         let on = seconds == span;
-        button(label, on).when(!on, |el| {
-            el.on_click(cx.listener(move |this, _, window, cx| {
+        let nav = nav.clone();
+        // the lit one still leads out of a stretch in the past
+        button(label, on).when(!on || window.is_some(), |el| {
+            el.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| {
+                nav.leave();
                 if seconds == POINTS {
                     return this.collapse_panel(cx);
                 }
@@ -289,7 +308,8 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     let stage = &s.histories.fork.stage;
     let start = if stage.is_first() { 1. } else { 0. };
     let coming = stage.go(Key::Panel(item.of), 1., start, springs::LIVELY);
-    let turned = stage.go(Key::Chart(item.of, span), 1., if coming < 1. { 1. } else { start }, springs::SMOOTH);
+    // a stretch that is being moved is one chart, not another at every step
+    let turned = stage.go(Key::Chart(item.of, if window.is_some() { 0 } else { span }), 1., if coming < 1. { 1. } else { start }, springs::SMOOTH);
     v_flex()
         .relative()
         .top(px((1. - coming) * 10.))
@@ -321,6 +341,8 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
                 ),
         )
         .child(div().opacity(turned.clamp(0., 1.)).child(body))
+        // zoom and navigation
+        .children(nav::bar(item.of, span, flowing, look))
         // gpu engines
         .when(device == Device::Gpu, |el| el.children(engines::under(item.of, &item.label, span, s, look)))
         .when(power, |el| el.children(power::under(s, look)))
@@ -328,6 +350,26 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
             el.child(facts::view(&facts, &s.histories.fork.layout.width, pal)).children(list(item.of, s, look))
         })
         .into_any_element()
+}
+
+/// The page's state with charts that don't flow.
+fn standing<'a>(s: &PerfState<'a>) -> PerfState<'a> {
+    PerfState {
+        histories: s.histories,
+        readings: s.readings,
+        drawing: Drawing { slide: 0., ..s.drawing.clone() },
+        caches: s.caches,
+        memory_caches: s.memory_caches,
+        gpu_memory: s.gpu_memory,
+        hardware: s.hardware,
+        snap: s.snap,
+        expanded: s.expanded,
+        first_data: s.first_data.clone(),
+        sheen: s.sheen,
+        hour: s.hour,
+        sizes: s.sizes,
+        power: s.power,
+    }
 }
 
 /// The device's chart as the original draws it, or its word that there is nothing to draw.

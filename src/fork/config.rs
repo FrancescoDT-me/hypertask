@@ -24,6 +24,7 @@ pub enum Flag {
     MemoryComposition,
     ReadWriteSplit,
     TimeWindow,
+    Navigator,
     HoverCards,
     TopPrograms,
     Thresholds,
@@ -34,7 +35,7 @@ pub enum Flag {
 }
 
 impl Flag {
-    pub const ALL: [Flag; 17] = [
+    pub const ALL: [Flag; 18] = [
         Flag::UpdateCheck,
         Flag::UpdatePrereleases,
         Flag::PerfAdvanced,
@@ -46,6 +47,7 @@ impl Flag {
         Flag::MemoryComposition,
         Flag::ReadWriteSplit,
         Flag::TimeWindow,
+        Flag::Navigator,
         Flag::HoverCards,
         Flag::TopPrograms,
         Flag::Thresholds,
@@ -55,7 +57,7 @@ impl Flag {
     ];
 
     /// The children of "Advanced performance": they act only while it is on.
-    pub const PERF_CHILDREN: [Flag; 12] = [
+    pub const PERF_CHILDREN: [Flag; 13] = [
         Flag::GpuSplit,
         Flag::GpuEngines,
         Flag::CpuCores,
@@ -64,6 +66,7 @@ impl Flag {
         Flag::MemoryComposition,
         Flag::ReadWriteSplit,
         Flag::TimeWindow,
+        Flag::Navigator,
         Flag::HoverCards,
         Flag::TopPrograms,
         Flag::Thresholds,
@@ -93,6 +96,7 @@ impl Flag {
             Flag::MemoryComposition => "memory_composition",
             Flag::ReadWriteSplit => "read_write_split",
             Flag::TimeWindow => "time_window",
+            Flag::Navigator => "navigator",
             Flag::HoverCards => "hover_cards",
             Flag::TopPrograms => "top_programs",
             Flag::Thresholds => "thresholds",

@@ -34,7 +34,7 @@ use crate::text;
 
 const POWER: Of = Of::Device(Device::Power);
 /// The least the scale goes up to, watts, as in the original's card.
-const FLOOR: f64 = 50.;
+pub const FLOOR: f64 = 50.;
 /// The minutes of the last day's chart.
 pub const DAY: usize = 24 * 60;
 const DAY_HEIGHT: f32 = 80.;

@@ -50,18 +50,18 @@ fn whose(of: Of) -> Of {
     }
 }
 
-fn keep<T>(list: &mut VecDeque<T>, v: T) {
+pub fn keep<T>(list: &mut VecDeque<T>, v: T) {
     if list.len() == RETAINED {
         list.pop_front();
     }
     list.push_back(v);
 }
 
-fn back<T>(list: &VecDeque<T>, back: usize) -> Option<&T> {
+pub fn back<T>(list: &VecDeque<T>, back: usize) -> Option<&T> {
     list.len().checked_sub(back + 1).and_then(|i| list.get(i))
 }
 
-fn now() -> u32 {
+pub fn now() -> u32 {
     let t = unsafe { GetLocalTime() };
     u32::from(t.wHour) * 3600 + u32::from(t.wMinute) * 60 + u32::from(t.wSecond)
 }

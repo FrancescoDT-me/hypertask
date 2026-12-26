@@ -130,6 +130,15 @@ pub fn fork_average() -> &'static str {
 pub fn fork_peak() -> &'static str {
     t!("Peak")
 }
+pub fn fork_navigator() -> &'static str {
+    t!("Zoom and navigation")
+}
+pub fn fork_navigator_desc() -> &'static str {
+    t!("In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back")
+}
+pub fn fork_back_to_now() -> &'static str {
+    t!("Back to now")
+}
 pub fn fork_not_measured() -> &'static str {
     t!("HyperTask was not measuring yet")
 }

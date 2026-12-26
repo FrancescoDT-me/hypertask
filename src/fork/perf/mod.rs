@@ -49,6 +49,8 @@ mod kernel;
 mod engines;
 // thresholds
 mod limits;
+// zoom and navigation
+mod nav;
 // details under the pointer
 mod hover;
 // details under the pointer
@@ -129,6 +131,8 @@ pub struct Data {
     engines: engines::Engines,
     // thresholds
     watch: limits::Watch,
+    // zoom and navigation
+    nav: nav::Nav,
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
@@ -158,6 +162,8 @@ impl Data {
         self.engines.push(active(Flag::GpuEngines), snap);
         // thresholds
         self.watch.push(watches(), snap);
+        // zoom and navigation
+        self.nav.push(nav::on());
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -171,15 +177,22 @@ impl Data {
         self.pushed - self.pushed_shown
     }
 
+    // zoom and navigation
     /// The number of the sample the large chart ends at, while that is not the newest. What is kept from one frame to
     /// the next for that chart is kept under it.
     fn anchor(&self) -> Option<usize> {
-        None
+        self.nav.window()?.end
     }
 
-    /// `behind`, for the large chart: how many samples came since the one at its right edge.
+    /// `behind`, for the large chart: how many samples came since the one at its right edge. What leaves the hour takes
+    /// the stretch shown with it.
     fn back(&self) -> usize {
-        self.behind()
+        match self.nav.window() {
+            Some(nav::Window { span, end: Some(end) }) => {
+                self.pushed.saturating_sub(end).min(RETAINED.saturating_sub(span)).max(self.behind())
+            }
+            _ => self.behind(),
+        }
     }
 }
 
@@ -272,11 +285,14 @@ pub fn tooltip(original: impl IntoElement) -> AnyElement {
     if active(Flag::HoverCards) { Empty.into_any_element() } else { original.into_any_element() }
 }
 
-/// What the options lay over a chart: the threshold's line, the details under the pointer.
+/// What the options lay over a chart: the threshold's line, the stretch marked with the mouse, the details under the
+/// pointer.
 fn over(on: hover::Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let all = [
         // thresholds
         limits::line(&on, look),
+        // zoom and navigation
+        nav::select(&on, s, look),
         // details under the pointer
         hover::over(on, s, look),
     ];

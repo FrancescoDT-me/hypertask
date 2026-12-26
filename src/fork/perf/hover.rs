@@ -220,7 +220,8 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
         None => vec![line(x)],
     };
     let layer = layer.children(marks);
-    if !here {
+    // nor a card over the stretch being marked
+    if !here || data.nav.selecting() {
         return Some(layer.into_any_element());
     }
 

@@ -240,6 +240,24 @@
   "en": "Peak"
  },
  {
+  "id": "a86b29bb",
+  "key": "Zoom and navigation",
+  "tr": "Zoom and navigation",
+  "en": "Zoom and navigation"
+ },
+ {
+  "id": "c58f3a4b",
+  "key": "In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back",
+  "tr": "In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back",
+  "en": "In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back"
+ },
+ {
+  "id": "854c6f93",
+  "key": "Back to now",
+  "tr": "Back to now",
+  "en": "Back to now"
+ },
+ {
   "id": "c8bd4489",
   "key": "HyperTask was not measuring yet",
   "tr": "HyperTask was not measuring yet",

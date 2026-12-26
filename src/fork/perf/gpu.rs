@@ -325,7 +325,11 @@ fn details(a: &Adapter, s: &PerfState) -> (Vec<String>, Vec<String>) {
 pub fn extras(s: &PerfState) -> Vec<Extra> {
     let data = &s.histories.fork;
     let open = data.gpu.open(&data.gpu.adapters(), s.expanded);
-    let views = data.gpu.views(data.shown, open.map(|luid| (luid, data.layout.long_span(), data.anchor())), (data.behind(), data.back()));
+    // zoom and navigation: a stretch of its own is shown whether the page has the panel open or not
+    let window = data.nav.window();
+    let large = open.or_else(|| window.and_then(|_| data.layout.card()));
+    let large = large.map(|luid| (luid, window.map_or(data.layout.long_span(), |w| w.span), data.anchor()));
+    let views = data.gpu.views(data.shown, large, (data.behind(), data.back()));
     views
         .iter()
         .enumerate()
