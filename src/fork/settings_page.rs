@@ -650,6 +650,7 @@ impl Render for SettingsView {
             .overflow_y_scroll()
             .px_6()
             .py_5()
-            .child(v_flex().w_full().max_w(px(860.)).gap_1().children(rows))
+            // in the middle of a wide window: wider still, a switch is too far from its words
+            .child(v_flex().w_full().max_w(px(1100.)).mx_auto().gap_1().children(rows))
     }
 }
