@@ -1197,6 +1197,8 @@ impl TaskManager {
                         .with_transformation(Transformation::rotate(radians(std::f32::consts::PI * turn))),
                 )
                 .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                // stop the title bar from treating the press as a window drag (issue 43)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_rail(cx)))
         });
         let left = h_flex()
