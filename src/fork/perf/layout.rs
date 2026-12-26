@@ -5,6 +5,8 @@
 //! The page's "open panel" of the original means "longer than the minute" here: nothing open is the minute. How much
 //! longer is the layout's own: the hour, or with "Time window" also 5 or 30 minutes, kept from one device to the next.
 //! Opening a device from the Now strip chooses it.
+//!
+//! The machine's power is the last row. Its panel is the original's card, which knows the minute and the hour only.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -17,7 +19,7 @@ use gpui_kit::*;
 
 use super::facts::{self, Facts};
 use super::stage::Key;
-use super::{Extra, Flag, Of, active, chart_body, drawn, extras, has_list, list};
+use super::{Extra, Flag, Of, PerSample, active, chart_body, drawn, extras, has_list, list};
 use crate::app::{Device, TaskManager, device_color, device_label, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::empty;
@@ -38,6 +40,8 @@ pub struct Layout {
     long: Rc<Cell<Option<usize>>>,
     /// The small charts' paths, kept between frames, by the row's id.
     caches: Rc<RefCell<HashMap<u64, PathCache>>>,
+    /// The machine's watts in the last minute, for its row.
+    power: PerSample<(), Option<Arc<Series>>>,
     /// How wide the chosen device's part is, as of the last frame.
     width: Rc<Cell<f32>>,
 }
@@ -101,6 +105,23 @@ fn items(s: &PerfState) -> Vec<Item> {
             extra: None,
         });
     }
+    let data = &s.histories.fork;
+    out.push(Item {
+        of: Of::Device(Device::Power),
+        label: device_label(Device::Power, s.snap),
+        // marked as the original's card marks an estimate
+        value: s.power.now.as_ref().map_or_else(
+            || text::NO_VALUE.into(),
+            |b| format!("{}{}", if b.estimated > 0.0 { "≈ " } else { "" }, format::watts(b.dc)),
+        ),
+        minute: (*data.layout.power.get(data.shown, (), |_| {
+            let stacked = s.power.minute.as_ref()?;
+            let (max, span, bucket) = (stacked.max, stacked.span, stacked.bucket);
+            Some(Arc::new(Series { values: stacked.totals(), max, span, bucket }))
+        }))
+        .clone(),
+        extra: None,
+    });
     out
 }
 
@@ -218,7 +239,13 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     let layout = &s.histories.fork.layout;
     let span = if open { layout.long_span() } else { POINTS };
     let color = device_color(device, &look.metrics);
+    let power = device == Device::Power;
     let (name, facts, body) = match &item.extra {
+        // the original's own card: its name, its figures and its components are in it
+        None if power => {
+            let card = crate::power::view::card(s.power, open, s.drawing.clone(), &s.first_data, s.sheen, look, cx);
+            (None, Facts { live: Vec::new(), fixed: Vec::new() }, card)
+        }
         Some(e) => {
             let chart = div().h(px(CHART_HEIGHT)).child((e.chart)(s, look)).into_any_element();
             let (live, fixed) = (e.details)(s);
@@ -251,19 +278,21 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     };
     let mut spans = vec![(text::fork_one_minute(), POINTS)];
     // time window
-    if active(Flag::TimeWindow) {
+    if active(Flag::TimeWindow) && !power {
         spans.extend([(text::fork_five_minutes(), 5 * 60), (text::fork_thirty_minutes(), 30 * 60)]);
     }
     spans.push((text::fork_one_hour(), RETAINED));
     let buttons = spans.into_iter().map(|(label, seconds)| {
         let long = layout.long.clone();
-        let on = seconds == span;
+        let on = if power { open == (seconds != POINTS) } else { seconds == span };
         button(label, on).when(!on, |el| {
             el.on_click(cx.listener(move |this, _, window, cx| {
                 if seconds == POINTS {
                     return this.collapse_panel(cx);
                 }
-                long.set(Some(seconds));
+                if !power {
+                    long.set(Some(seconds));
+                }
                 if open {
                     cx.notify();
                 } else {
@@ -292,7 +321,7 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
                 .child(
                     v_flex()
                         .min_w_0()
-                        .child(div().text_xl().text_color(pal.text).truncate().child(item.label.clone()))
+                        .when(!power, |el| el.child(div().text_xl().text_color(pal.text).truncate().child(item.label.clone())))
                         .children(name.map(|n| div().text_sm().text_color(pal.text_secondary).truncate().child(n))),
                 )
                 .child(
@@ -300,18 +329,21 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
                         .flex_none()
                         .items_end()
                         .gap_1()
-                        .child(
-                            div()
-                                .text_2xl()
-                                .text_color(if item.minute.is_some() { color } else { pal.text_tertiary })
-                                .child(item.value.clone()),
-                        )
+                        .when(!power, |el| {
+                            el.child(
+                                div()
+                                    .text_2xl()
+                                    .text_color(if item.minute.is_some() { color } else { pal.text_tertiary })
+                                    .child(item.value.clone()),
+                            )
+                        })
                         .child(buttons),
                 ),
         )
         .child(div().opacity(turned.clamp(0., 1.)).child(body))
-        .child(facts::view(&facts, &s.histories.fork.layout.width, pal))
-        .children(list(item.of, s, look))
+        .when(!power, |el| {
+            el.child(facts::view(&facts, &s.histories.fork.layout.width, pal)).children(list(item.of, s, look))
+        })
         .into_any_element()
 }
 
@@ -327,7 +359,7 @@ fn plain(device: Device, span: usize, s: &PerfState, look: &Look) -> AnyElement 
     place
         .child(chart(
             s.drawing.clone(),
-            device,
+            ("perf-chart", device.id()),
             series,
             seconds,
             s.caches.get(&device).cloned().unwrap_or_default(),

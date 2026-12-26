@@ -16,7 +16,7 @@ use crate::fork::config::{Flag, active};
 use crate::history::{Histories, History, NET_FLOOR, POINTS, RETAINED, nice_ceiling};
 use crate::look::Look;
 use crate::look::palette::Palette;
-use crate::perf::{PerfState, decimated};
+use crate::perf::{ChartSize, PerfState, decimated};
 use crate::procs::strip::StripState;
 use crate::snapshot::{ProcInfo, Snapshot};
 
@@ -191,6 +191,8 @@ fn history(device: Device, h: &Histories) -> Option<&History> {
         Device::Disk(n) => h.disks.get(&n),
         Device::Network => Some(&h.net),
         Device::Gpu => Some(&h.gpu),
+        // the original's Power panel keeps its own
+        Device::Power => None,
     }
 }
 
@@ -201,7 +203,7 @@ fn drawn(device: Device, span: usize, s: &PerfState) -> Option<Drawn> {
     }
     // the original's grid has built its open panel's hour
     if !active(Flag::TaskManagerLayout) {
-        return s.hour.filter(|h| h.device == device).map(|h| (h.series.clone(), Some(h.seconds.clone())));
+        return s.hour.filter(|h| h.device == device).and_then(|h| Some((h.series.clone()?, h.seconds.clone())));
     }
     let data = &s.histories.fork;
     let drawn = data.window.get(data.shown, (device, span), |_| {
@@ -376,7 +378,10 @@ fn chart_body(
     match device {
         // one chart per processor
         Device::Cpu if active(Flag::CpuCores) => {
-            cores::body(original, span, height.unwrap_or(if hour { 200. } else { memory_height.get().max(120.) }), s, look)
+            // as high as the size chosen for the card; at the usual one also as the memory's panel beside it
+            let size = s.sizes.get(&device.key()).copied().unwrap_or_default();
+            let beside = if hour || size != ChartSize::Medium { 0. } else { memory_height.get() };
+            cores::body(original, span, height.unwrap_or(size.chart_height(hour).max(beside)), s, look)
         }
         Device::Memory => {
             // details under the pointer: over the program's share too
