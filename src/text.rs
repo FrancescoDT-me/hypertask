@@ -113,7 +113,7 @@ pub fn fork_time_window() -> &'static str {
     t!("Time window")
 }
 pub fn fork_time_window_desc() -> &'static str {
-    t!("Buttons for 1 min, 5 min, 15 min and 1 h, for every chart")
+    t!("In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h")
 }
 pub fn fork_top_programs() -> &'static str {
     t!("Heaviest programs")
@@ -141,6 +141,12 @@ pub fn fork_task_manager_layout_desc() -> &'static str {
 }
 pub fn fork_one_minute() -> &'static str {
     t!("1 min")
+}
+pub fn fork_five_minutes() -> &'static str {
+    t!("5 min")
+}
+pub fn fork_thirty_minutes() -> &'static str {
+    t!("30 min")
 }
 pub fn fork_one_hour() -> &'static str {
     t!("1 h")
