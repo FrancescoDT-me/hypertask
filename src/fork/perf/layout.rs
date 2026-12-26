@@ -107,7 +107,7 @@ fn items(s: &PerfState) -> Vec<Item> {
         of: Of::Device(Device::Power),
         label: device_label(Device::Power, s.snap),
         value: power::value(s),
-        minute: (*power::drawn(POINTS, s)).as_ref().map(|d| d.total.clone()),
+        minute: (*power::minute(s)).as_ref().map(|d| d.total.clone()),
         extra: None,
     });
     out

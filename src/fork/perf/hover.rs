@@ -77,7 +77,7 @@ struct Summary {
 #[derive(Clone, Default)]
 pub struct Hover {
     pointer: Rc<RefCell<Option<Pointer>>>,
-    summary: PerSample<(Chart, usize), Option<Summary>>,
+    summary: PerSample<(Chart, usize, Option<usize>), Option<Summary>>,
 }
 
 /// What `over` lies on.
@@ -158,14 +158,14 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let layer = div().absolute().inset_0().child(track(on.chart, data.hover.pointer.clone()));
     let pointer = *data.hover.pointer.borrow();
     let Some(p) = pointer.filter(|p| match (p.chart, on.chart) {
-        // the same second is marked on every processor
-        (Chart::Core(_), Chart::Core(_)) => true,
-        (a, b) => a == b,
+        // the same second is marked on every chart of the device; the day's points are minutes
+        (Chart::Day, b) | (b, Chart::Day) => b == Chart::Day && p.chart == on.chart,
+        (a, b) => a.of() == b.of(),
     }) else {
         return Some(layer.into_any_element());
     };
     let here = p.chart == on.chart;
-    let (w, h) = (f32::from(p.bounds.size.width), f32::from(p.bounds.size.height));
+    let w = f32::from(p.bounds.size.width).max(1.);
     let x = f32::from(p.at.x - p.bounds.origin.x);
     let step = w / (on.series.span.max(2) - 1) as f32;
     // the day's columns stand still
@@ -173,7 +173,7 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     if s.drawing.snap {
         shift = shift.round();
     }
-    let behind = data.behind();
+    let behind = if on.chart == Chart::Day { data.behind() } else { data.back() };
     let power = on.chart.of() == Of::Device(Device::Power);
     // a thinned point of the power is the mean of its seconds, not one of them
     let second = |back: usize| on.history.filter(|_| !power).and_then(|h| at(h, back + behind));
@@ -181,25 +181,20 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
 
     let line = |x: f32| {
         let color = pal.text.opacity(if here { 0.55 } else { 0.3 });
-        div().absolute().top_0().bottom_0().left(px(x - 0.5)).w(px(1.)).bg(color)
+        // by shares of the chart: a smaller one that marks the same second has another size than the one pointed at
+        div().absolute().top_0().bottom_0().left(relative(x / w)).ml(px(-0.5)).w(px(1.)).bg(color)
     };
     let marks = match found {
         Some(f) => {
-            let share = if on.series.max > 0. { (f.value / on.series.max).clamp(0., 1.) } else { 0. };
-            // where the curve is: it keeps a pixel of room at the top and the bottom
-            let y = 1. + (h - 2.) * (1. - share);
             let size = if here { 11. } else { 7. };
-            let dot = div()
-                .absolute()
-                .left(px(f.x - size / 2.))
-                .top(px(y - size / 2.))
-                .size(px(size))
-                .rounded_full()
-                .bg(on.color)
-                .border_2()
-                .border_color(ground(pal));
+            let dot = |value: f32| {
+                let share = if on.series.max > 0. { (value / on.series.max).clamp(0., 1.) } else { 0. };
+                let dot = div().absolute().left(relative(f.x / w)).top(relative(1. - share)).size(px(size));
+                // the curve keeps a pixel of room at the top and the bottom
+                dot.ml(px(-size / 2.)).mt(px(2. * share - 1. - size / 2.)).rounded_full().border_2()
+            };
             // clipped like the curve, but for the dot: half of it at the edge would look cut
-            vec![line(f.x), dot]
+            vec![line(f.x), dot(f.value).bg(on.color).border_color(ground(pal))]
         }
         None => vec![line(x)],
     };
@@ -292,7 +287,9 @@ fn track(chart: Chart, slot: Rc<RefCell<Option<Pointer>>>) -> impl IntoElement {
 fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
     let data = &s.histories.fork;
     let pal = &look.palette;
-    let (of, behind) = (on.chart.of(), data.behind());
+    let day = on.chart == Chart::Day;
+    let (of, behind) = (on.chart.of(), if day { data.behind() } else { data.back() });
+    let max = on.series.max;
     let past: &Past = &data.past;
     let back = f.back + behind;
     let total = s.snap.map_or(0, |snap| snap.mem_total);
@@ -301,12 +298,11 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
         Of::Device(Device::Power) => format::watts(v),
         _ => format::percent(v),
     };
-    let day = on.chart == Chart::Day;
     // the time of day of a point of the chart, `n` before the newest
     let when = |n: usize| if day { past.time(behind).map(|now| minutes_before(now, n)) } else { past.time(n + behind) };
     let clock = |t: u32| if day { past::clock(t)[..5].to_string() } else { past::clock(t) };
 
-    let (time, now) = (when(f.back), past.time(behind));
+    let (time, now) = (when(f.back), past.time(data.behind()));
     // by the clock, not by the count: the computer may have slept in between
     let ago = match time.zip(now) {
         Some((t, now)) if !day => ((now + 86_400 - t) % 86_400) as usize,
@@ -331,14 +327,14 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
                 .children(time.map(|t| div().text_sm().line_height(px(30.)).child(clock(t)))),
         );
 
-    let summary = data.hover.summary.get(data.shown, (on.chart, on.series.span), |_| {
+    let summary = data.hover.summary.get(data.shown, (on.chart, on.series.span, data.anchor()), |_| {
         match on.history {
             Some(h) => summary(&newest(h, on.series.span, behind)),
             None => summary(&on.series.values),
         }
     });
     let scale = summary.map(|sum| {
-        let share = |v: f32| relative(if on.series.max > 0. { (v / on.series.max).clamp(0., 1.) } else { 0. });
+        let share = |v: f32| relative(if max > 0. { (v / max).clamp(0., 1.) } else { 0. });
         let average = || div().w(px(2.)).h(px(12.)).rounded(px(1.)).bg(pal.text);
         let peak = || div().size(px(8.)).rounded_full().border_2().border_color(pal.text).bg(ground(pal));
         let key = |mark: Div, label: &'static str, figure: String| {

@@ -23,8 +23,8 @@ use windows::Win32::Graphics::DXCore::{
 };
 use windows::core::Interface as _;
 
-use super::hover::{self, Chart};
-use super::{Extra, Of, PerSample, WIDE_POINTS, list, luid_in, newest, tooltip};
+use super::hover::{Chart, Subject};
+use super::{Extra, Of, PerSample, WIDE_POINTS, list, luid_in, newest, over, tooltip};
 use crate::app::{Device, TaskManager, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::fork::config::{Flag, active};
@@ -165,8 +165,11 @@ pub struct Gpus {
     /// The card whose panel is open while the page's open panel is the graphics one.
     selected: Rc<Cell<Option<u64>>>,
     /// Built by whether a panel is open, which, and over how many seconds.
-    view: PerSample<Option<(u64, usize)>, Vec<View>>,
+    view: PerSample<Option<Open>, Vec<View>>,
 }
+
+/// The card whose chart is large: which, over how many seconds, and up to which sample (`Data::anchor`).
+type Open = (u64, usize, Option<usize>);
 
 /// A card as it is drawn: its panel and its tile.
 struct View {
@@ -228,15 +231,15 @@ impl Gpus {
         self.selected.get().filter(|l| adapters.iter().any(|a| a.luid == *l)).or(adapters.first().map(|a| a.luid))
     }
 
-    /// `open`: the card whose panel is open, and how many seconds its chart shows.
-    fn views(&self, shown: u64, open: Option<(u64, usize)>, behind: usize) -> Rc<Vec<View>> {
+    /// `behind` and `back`: `Data`'s.
+    fn views(&self, shown: u64, open: Option<Open>, (behind, back): (usize, usize)) -> Rc<Vec<View>> {
         self.view.get(shown, open, |before| {
             let adapters = self.adapters();
-            adapters.iter().map(|a| self.build(a, open.filter(|o| o.0 == a.luid).map(|o| o.1), behind, before)).collect()
+            adapters.iter().map(|a| self.build(a, open.filter(|o| o.0 == a.luid).map(|o| o.1), (behind, back), before)).collect()
         })
     }
 
-    fn build(&self, adapter: &Adapter, open: Option<usize>, behind: usize, before: Option<&Vec<View>>) -> View {
+    fn build(&self, adapter: &Adapter, open: Option<usize>, (behind, back): (usize, usize), before: Option<&Vec<View>>) -> View {
         static NONE: std::sync::LazyLock<Card> = std::sync::LazyLock::new(Card::default);
         let card = self.cards.get(&adapter.luid).unwrap_or(&NONE);
         let before = before.and_then(|v| v.iter().find(|v| v.adapter.luid == adapter.luid));
@@ -246,7 +249,7 @@ impl Gpus {
             load: super::at(&card.load, behind),
             minute: series(newest(&card.load, POINTS, behind), POINTS, 1),
             hour: open.map(|span| {
-                let seconds = newest(&card.load, span, behind);
+                let seconds = newest(&card.load, span, back);
                 let (drawn, bucket) = decimated(&seconds, WIDE_POINTS);
                 (series(drawn, span, bucket), Arc::new(seconds))
             }),
@@ -268,6 +271,11 @@ fn label(i: usize, a: &Adapter) -> String {
     format!("{} {i} \u{b7} {kind}", text::card_gpu())
 }
 
+/// The card's load, second by second.
+pub fn load_of(luid: u64, histories: &Histories) -> Option<&History> {
+    histories.fork.gpu.cards.get(&luid).map(|c| &c.load)
+}
+
 /// How much memory of its own the card has, and how much of the machine's it may use, bytes.
 pub fn memory_of(luid: u64, histories: &Histories) -> Option<(u64, u64)> {
     let adapters = histories.fork.gpu.adapters();
@@ -283,7 +291,7 @@ fn memory(luid: u64, snap: &Snapshot) -> (u64, u64) {
 pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     let data = &s.histories.fork;
     let open = data.gpu.open(&data.gpu.adapters(), s.expanded);
-    let views = data.gpu.views(data.shown, open.map(|luid| (luid, RETAINED)), data.behind());
+    let views = data.gpu.views(data.shown, open.map(|luid| (luid, RETAINED, None)), (data.behind(), data.back()));
     // two to a row after the other devices' panels, and the last one, alone in its row, takes the whole of it
     let before = devices(s.snap).iter().filter(|d| **d != Device::Gpu).count();
     let last_alone = (before + views.len()) % 2 == 1;
@@ -317,7 +325,7 @@ fn details(a: &Adapter, s: &PerfState) -> (Vec<String>, Vec<String>) {
 pub fn extras(s: &PerfState) -> Vec<Extra> {
     let data = &s.histories.fork;
     let open = data.gpu.open(&data.gpu.adapters(), s.expanded);
-    let views = data.gpu.views(data.shown, open.map(|luid| (luid, data.layout.long_span())), data.behind());
+    let views = data.gpu.views(data.shown, open.map(|luid| (luid, data.layout.long_span(), data.anchor())), (data.behind(), data.back()));
     views
         .iter()
         .enumerate()
@@ -421,14 +429,14 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
     let hover = tooltip(hover);
     // details under the pointer
     let luid = v.adapter.luid;
-    let on = hover::Subject {
+    let on = Subject {
         chart: Chart::Of(Of::Card(luid)),
         title: label(i, &v.adapter),
         series: &series,
-        history: s.histories.fork.gpu.cards.get(&luid).map(|c| &c.load),
+        history: load_of(luid, s.histories),
         color: look.metrics.gpu,
     };
-    let over = hover::over(on, s, look);
+    let over = over(on, s, look);
     let line = sparkline(series, look.metrics.gpu, s.drawing.clone(), v.panel_cache.clone(), Shape::PANEL);
     div()
         .relative()
@@ -447,7 +455,7 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
 pub fn tiles(mut tiles: Vec<AnyElement>, s: &StripState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     let data = &s.histories.fork;
     tiles.pop();
-    for (i, v) in data.gpu.views(data.shown, None, data.behind()).iter().enumerate() {
+    for (i, v) in data.gpu.views(data.shown, None, (data.behind(), data.behind())).iter().enumerate() {
         tiles.push(tile(i, v, s, look, cx));
     }
     tiles

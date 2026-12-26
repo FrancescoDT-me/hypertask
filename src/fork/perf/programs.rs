@@ -59,7 +59,7 @@ pub struct Programs {
     /// From the top of the memory in use down: every program by its number, and the system (`None`).
     order: Rc<RefCell<Vec<Option<u16>>>>,
     turn: Rc<RefCell<Turn>>,
-    view: PerSample<(usize, Option<Pick>), View>,
+    view: PerSample<(usize, Option<usize>, Option<Pick>), View>,
 }
 
 /// The share's way from one place in the chart to another.
@@ -321,7 +321,7 @@ pub fn body(
     }
     let pal = &look.palette;
     let picked = data.pick.borrow().clone();
-    let view = data.programs.view.get(data.shown, (span, picked.clone()), |_| {
+    let view = data.programs.view.get(data.shown, (span, data.anchor(), picked.clone()), |_| {
         let number = |name: &String| history.numbers.get(name).copied();
         let which = match &picked {
             Some(Pick::System) => None,
@@ -335,7 +335,7 @@ pub fn body(
         };
         let mut order = data.programs.order.borrow_mut();
         history.settle(&mut order);
-        history.view(span, data.behind(), which, &order)
+        history.view(span, data.back(), which, &order)
     });
     data.drawn.replace(view.pick.clone());
     let (from, done) = {

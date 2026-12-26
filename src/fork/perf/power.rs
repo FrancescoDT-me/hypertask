@@ -60,7 +60,7 @@ pub struct Power {
     reading: PerSample<(), Reading>,
     minute: PerSample<(), Option<Drawn>>,
     /// The chart over a longer time.
-    window: PerSample<usize, Option<Drawn>>,
+    window: PerSample<(usize, Option<usize>), Option<Drawn>>,
     /// Each minute's mean, not a number where nothing was recorded.
     day: PerSample<(), Option<Arc<Series>>>,
     cache: StackCache,
@@ -73,24 +73,30 @@ fn reading(s: &PerfState) -> Rc<Reading> {
     data.power.reading.get(data.shown, (), |_| Reading { now: p.now.clone(), hour: p.hour.clone(), day: p.day.clone() })
 }
 
-/// The chart over the last `span` seconds; `None` inside before the first figure.
-pub fn drawn(span: usize, s: &PerfState) -> Rc<Option<Drawn>> {
+/// The last minute, for the list of devices, whatever stretch the page shows.
+pub fn minute(s: &PerfState) -> Rc<Option<Drawn>> {
     let data = &s.histories.fork;
-    let build = || {
-        let seconds = newest(&s.power.totals, span, data.behind());
-        let peak = seconds.iter().copied().reduce(f32::max)?;
-        let bands: Vec<Vec<f32>> = s.power.groups.iter().map(|h| newest(h, span, data.behind())).collect();
-        let (bands, bucket) = stacked::decimated(&bands, WIDE_POINTS);
-        let max = nice_ceiling(peak.into(), FLOOR) as f32;
-        let stacked = Stacked { bands, max, span, bucket };
-        let total = Arc::new(Series { values: stacked.totals(), max, span, bucket });
-        Some(Drawn { stacked: Arc::new(stacked), seconds: Arc::new(seconds), total })
-    };
-    if span == POINTS {
-        data.power.minute.get(data.shown, (), |_| build())
-    } else {
-        data.power.window.get(data.shown, span, |_| build())
+    data.power.minute.get(data.shown, (), |_| build(POINTS, data.behind(), s))
+}
+
+/// The chart over `span` seconds; `None` inside before the first figure.
+fn drawn(span: usize, s: &PerfState) -> Rc<Option<Drawn>> {
+    let data = &s.histories.fork;
+    if span == POINTS && data.anchor().is_none() {
+        return minute(s);
     }
+    data.power.window.get(data.shown, (span, data.anchor()), |_| build(span, data.back(), s))
+}
+
+fn build(span: usize, back: usize, s: &PerfState) -> Option<Drawn> {
+    let seconds = newest(&s.power.totals, span, back);
+    let peak = seconds.iter().copied().reduce(f32::max)?;
+    let bands: Vec<Vec<f32>> = s.power.groups.iter().map(|h| newest(h, span, back)).collect();
+    let (bands, bucket) = stacked::decimated(&bands, WIDE_POINTS);
+    let max = nice_ceiling(peak.into(), FLOOR) as f32;
+    let stacked = Stacked { bands, max, span, bucket };
+    let total = Arc::new(Series { values: stacked.totals(), max, span, bucket });
+    Some(Drawn { stacked: Arc::new(stacked), seconds: Arc::new(seconds), total })
 }
 
 fn day(s: &PerfState) -> Option<Arc<Series>> {
@@ -133,7 +139,7 @@ fn over(span: usize, height: f32, s: &PerfState, look: &Look) -> Option<AnyEleme
         history: Some(&s.power.totals),
         color: look.metrics.power,
     };
-    let pointed = hover::over(on, s, look);
+    let pointed = super::over(on, s, look);
     Some(div().absolute().inset_0().children(names(&d.stacked, height, s, look)).children(pointed).into_any_element())
 }
 
@@ -184,7 +190,7 @@ fn over_day(series: &Arc<Series>, s: &PerfState, look: &Look) -> Option<AnyEleme
         history: None,
         color: look.metrics.power,
     };
-    hover::over(on, s, look)
+    super::over(on, s, look)
 }
 
 /// Hands the original's card, in its grid, what lies over its charts in this frame.

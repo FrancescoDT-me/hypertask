@@ -90,7 +90,7 @@ pub struct Data {
     /// The one the memory chart drew in this frame, picked or not: the list under it marks the same.
     drawn: Rc<RefCell<Option<Pick>>>,
     // one chart per processor
-    cores: PerSample<usize, cores::View>,
+    cores: PerSample<(usize, Option<usize>), cores::View>,
     // memory by program
     programs: programs::Programs,
     // separate graphics cards
@@ -101,7 +101,7 @@ pub struct Data {
     layout: layout::Layout,
     power: power::Power,
     /// The chosen device's chart over a longer time than the minute.
-    window: PerSample<(Device, usize), Option<Drawn>>,
+    window: PerSample<(Device, usize, Option<usize>), Option<Drawn>>,
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
@@ -134,6 +134,17 @@ impl Data {
     /// How many samples came since the one the page shows: none, but while it is paused.
     fn behind(&self) -> usize {
         self.pushed - self.pushed_shown
+    }
+
+    /// The number of the sample the large chart ends at, while that is not the newest. What is kept from one frame to
+    /// the next for that chart is kept under it.
+    fn anchor(&self) -> Option<usize> {
+        None
+    }
+
+    /// `behind`, for the large chart: how many samples came since the one at its right edge.
+    fn back(&self) -> usize {
+        self.behind()
     }
 }
 
@@ -201,16 +212,16 @@ fn history(device: Device, h: &Histories) -> Option<&History> {
 
 /// The device's chart over the last `span` seconds; `None` while there is nothing to draw.
 fn drawn(device: Device, span: usize, s: &PerfState) -> Option<Drawn> {
-    if span == POINTS {
+    let data = &s.histories.fork;
+    if span == POINTS && data.anchor().is_none() {
         return Some((s.readings.get(&device)?.chart.clone()?, None));
     }
     // the original's grid has built its open panel's hour
     if !active(Flag::TaskManagerLayout) {
         return s.hour.filter(|h| h.device == device).and_then(|h| Some((h.series.clone()?, h.seconds.clone())));
     }
-    let data = &s.histories.fork;
-    let drawn = data.window.get(data.shown, (device, span), |_| {
-        let seconds = newest(history(device, s.histories)?, span, data.behind());
+    let drawn = data.window.get(data.shown, (device, span, data.anchor()), |_| {
+        let seconds = newest(history(device, s.histories)?, span, data.back());
         // as `Histories::hour`: a rate's scale is that of the points shown
         let peak = seconds.iter().copied().reduce(f32::max)?;
         let max = if device == Device::Network { nice_ceiling(peak.into(), NET_FLOOR) as f32 } else { 100. };
@@ -226,8 +237,17 @@ pub fn tooltip(original: impl IntoElement) -> AnyElement {
     if active(Flag::HoverCards) { Empty.into_any_element() } else { original.into_any_element() }
 }
 
-// details under the pointer
-/// The line, the dot and the card over a device's own chart.
+/// What the options lay over a chart: the details under the pointer.
+fn over(on: hover::Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
+    let all = [
+        // details under the pointer
+        hover::over(on, s, look),
+    ];
+    let all: Vec<AnyElement> = all.into_iter().flatten().collect();
+    (!all.is_empty()).then(|| div().absolute().inset_0().children(all).into_any_element())
+}
+
+/// `over` a device's own chart.
 fn pointed(device: Device, span: usize, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let (series, _) = drawn(device, span, s)?;
     let on = hover::Subject {
@@ -237,7 +257,7 @@ fn pointed(device: Device, span: usize, s: &PerfState, look: &Look) -> Option<An
         history: history(device, s.histories),
         color: device_color(device, &look.metrics),
     };
-    hover::over(on, s, look)
+    over(on, s, look)
 }
 
 /// A program of the machine: every process of the same name, in lower case.

@@ -8,8 +8,8 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::hover::{self, Chart};
-use super::{Flag, OPEN_POINTS, active, newest};
+use super::hover::{Chart, Subject};
+use super::{Flag, OPEN_POINTS, active, newest, over};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
 use crate::history::History;
@@ -32,17 +32,19 @@ struct Cell {
     cache: PathCache,
 }
 
-fn build(cores: &[History], span: usize, behind: usize, before: Option<&View>) -> View {
+/// `back`: how many of the newest seconds are not shown.
+fn build(cores: &[History], span: usize, back: usize, before: Option<&View>) -> View {
+    let before = |i: usize| before.and_then(|v| v.cells.get(i));
     let cells = cores
         .iter()
         .enumerate()
         .map(|(i, h)| {
-            let seconds = newest(h, span, behind);
+            let seconds = newest(h, span, back);
             let (values, bucket) = decimated(&seconds, OPEN_POINTS);
             Cell {
                 load: seconds.last().copied().unwrap_or(0.0),
                 series: Arc::new(Series { values, max: 100.0, span, bucket }),
-                cache: before.and_then(|v| v.cells.get(i)).map(|c| c.cache.clone()).unwrap_or_default(),
+                cache: before(i).map(|c| c.cache.clone()).unwrap_or_default(),
             }
         })
         .collect();
@@ -66,7 +68,7 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
         return original;
     }
     let data = &s.histories.fork;
-    let view = data.cores.get(data.shown, span, |before| build(cores, span, data.behind(), before));
+    let view = data.cores.get(data.shown, (span, data.anchor()), |before| build(cores, span, data.back(), before));
     let (n, cols) = (view.cells.len(), columns(view.cells.len()));
     let rows = n.div_ceil(cols);
     let pal = &look.palette;
@@ -101,11 +103,12 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
                     .when(cols <= FIGURE_COLUMNS, |el| el.child(div().text_color(pal.text_secondary).child(load))),
             )
             .map(|el| {
+                let title = text::fork_processor(i);
+                let on = Subject { chart: Chart::Core(i), title, series: &c.series, history: cores.get(i), color };
+                let el = el.children(over(on, s, look));
                 // details under the pointer
                 if active(Flag::HoverCards) {
-                    let title = text::fork_processor(i);
-                    let on = hover::Subject { chart: Chart::Core(i), title, series: &c.series, history: cores.get(i), color };
-                    return el.children(hover::over(on, s, look));
+                    return el;
                 }
                 el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
             })
