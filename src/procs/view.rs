@@ -11,7 +11,7 @@ use futures::StreamExt as _;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::table::{DataTable, TableEvent, TableState};
@@ -52,6 +52,8 @@ crate::actions!(
 );
 
 const CONTEXT: &str = "Processes";
+/// The table's header: tall enough for a load column's total above its name.
+const HEADER_H: Pixels = px(44.);
 /// The longest wait between two frames of the rows' movement.
 const FRAME: std::time::Duration = std::time::Duration::from_micros(16_667);
 /// Delete ends the selected process, but never while a text field has the keyboard: there it deletes a letter. (A
@@ -1112,9 +1114,9 @@ impl Render for ProcessesView {
             window.request_animation_frame();
         }
         let pal = self.look.map_or_else(|| Palette::dark(None), |l| l.palette);
+        let has_header = matches!(shape.body, Body::Data);
         let list: AnyElement = match shape.body {
-            // tall enough for a load column's total above its name
-            Body::Data => DataTable::new(&self.table).stripe(true).header_row_height(px(44.)).into_any_element(),
+            Body::Data => DataTable::new(&self.table).stripe(true).header_row_height(HEADER_H).into_any_element(),
             Body::Blank => div().size_full().into_any_element(),
             Body::Skeleton => crate::skeleton::rows(&pal, 14, crate::skeleton::phase_now(animate)),
             Body::Stalled | Body::Failed(_) => {
@@ -1347,36 +1349,14 @@ impl Render for ProcessesView {
                             .tooltip(text::details())
                             .on_click(cx.listener(move |this, _, window, cx| this.set_inspector(!drawer_open, window, cx))),
                     )
-                    .child({
-                        let this = cx.entity().downgrade();
+                    .child(
                         Button::new("columns")
                             .icon(Icon::new(IconName::Info).path("icons/columns-3.svg"))
                             .small()
                             .ghost()
                             .tooltip(text::columns_button())
-                            // every column with a tick on those shown; the name stays. Each pick closes the menu.
-                            .dropdown_menu(move |menu, _, _| {
-                                let menu = Col::ALL.iter().fold(menu, |menu: PopupMenu, c| {
-                                    let (this, c) = (this.clone(), *c);
-                                    menu.item(
-                                        PopupMenuItem::new(c.title())
-                                            .checked(columns.contains(c))
-                                            .disabled(c.pinned())
-                                            .on_click(move |_, _, cx| {
-                                                let _ = this.update(cx, |this, cx| this.toggle_column(c, cx));
-                                            }),
-                                    )
-                                });
-                                let this = this.clone();
-                                menu.separator().item(
-                                    PopupMenuItem::new(text::reset_columns()).disabled(columns.is_default()).on_click(
-                                        move |_, _, cx| {
-                                            let _ = this.update(cx, |this, cx| this.reset_columns(cx));
-                                        },
-                                    ),
-                                )
-                            })
-                    })
+                            .dropdown_menu(columns_menu(cx.entity().downgrade(), columns.clone())),
+                    )
                     .child(
                         // the secondary actions are icons with their names as tooltips (the user, 2026-12-18: the bar
                         // didn't fit unless the window was very wide); End task keeps its word
@@ -1466,6 +1446,21 @@ impl Render for ProcessesView {
                         this.table.update(cx, |t, _| t.delegate_mut().pointer_stirred());
                     }))
                     .child(list)
+                    // A right click on the header offers the Columns button's menu, as in Task Manager; the left one
+                    // sorts. The strip lies over the whole header, its paddings and sort arrows included, and lets
+                    // everything but the right click through to it.
+                    .when(has_header, |el| {
+                        el.child(
+                            div()
+                                .id("header-columns")
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .h(HEADER_H)
+                                .context_menu(columns_menu(cx.entity().downgrade(), columns)),
+                        )
+                    })
                     .when_some(drawn.flatten(), |el, (look, panel)| {
                         el.child(
                             div()
@@ -1511,6 +1506,31 @@ impl Render for ProcessesView {
                         )
                     }),
             )
+    }
+}
+
+/// The column picker: every column with a tick on those shown; the name stays. Each pick closes the menu.
+fn columns_menu(
+    view: WeakEntity<ProcessesView>,
+    columns: ColumnSet,
+) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+    move |menu, _, _| {
+        let menu = Col::ALL.iter().fold(menu, |menu: PopupMenu, c| {
+            let (view, c) = (view.clone(), *c);
+            menu.item(
+                PopupMenuItem::new(c.title()).checked(columns.contains(c)).disabled(c.pinned()).on_click(
+                    move |_, _, cx| {
+                        let _ = view.update(cx, |this, cx| this.toggle_column(c, cx));
+                    },
+                ),
+            )
+        });
+        let view = view.clone();
+        menu.separator().item(
+            PopupMenuItem::new(text::reset_columns()).disabled(columns.is_default()).on_click(move |_, _, cx| {
+                let _ = view.update(cx, |this, cx| this.reset_columns(cx));
+            }),
+        )
     }
 }
 
