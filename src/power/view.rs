@@ -201,6 +201,7 @@ fn span_block(title: &str, s: &Stats, look: &Look) -> AnyElement {
         h_flex()
             .justify_between()
             .gap_3()
+            .flex_wrap().gap_y_0() // fork: a figure without room goes under its label, not out of the block
             .child(div().text_color(pal.text_secondary).child(label.to_string()))
             .child(div().text_color(pal.text).font_features(text::tabular_digits()).child(value))
     };
@@ -267,6 +268,7 @@ fn now_block(b: &Breakdown, look: &Look) -> AnyElement {
             h_flex()
                 .justify_between()
                 .gap_3()
+                .flex_wrap().gap_y_0() // fork: as above
                 .child(div().text_color(pal.text_secondary).child(text::power_wall()))
                 .child(div().text_color(pal.text).child(format!("≈ {}", format::watts(b.wall)))),
         )
