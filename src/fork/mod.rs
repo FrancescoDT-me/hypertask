@@ -13,7 +13,7 @@ pub mod update;
 
 /// This fork's own revision on top of the original's version: "0.3.0-fork.1". The original's version (Cargo.toml) is
 /// never changed by the fork, so an update brings its new number in by itself.
-pub const FORK_REVISION: u32 = 1;
+pub const FORK_REVISION: u32 = 2;
 
 pub const FORK_REPO: &str = "https://github.com/FrancescoDT-me/hypertask";
 pub const UPSTREAM_REPO: &str = "https://github.com/gelenmedya/hypertask";
