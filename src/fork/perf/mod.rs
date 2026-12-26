@@ -13,10 +13,10 @@ use gpui_kit::*;
 use crate::app::{Device, TaskManager};
 use crate::chart::sparkline::Series;
 use crate::fork::config::{Flag, active};
-use crate::history::Histories;
+use crate::history::{Histories, History, NET_FLOOR, POINTS, RETAINED, nice_ceiling};
 use crate::look::Look;
 use crate::look::palette::Palette;
-use crate::perf::PerfState;
+use crate::perf::{PerfState, decimated};
 use crate::procs::strip::StripState;
 use crate::snapshot::{ProcInfo, Snapshot};
 
@@ -40,6 +40,8 @@ mod facts;
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
 const OPEN_POINTS: usize = 400;
+/// The same for a chart alone in its panel, about as wide as the window gets.
+const WIDE_POINTS: usize = 1400;
 
 /// What the options read besides the original's counters, once per collector pass. Travels in `DeviceLoad`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,6 +72,9 @@ pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
 pub struct Data {
     /// Counts the samples the pages took over: it stands still while they are paused, and so does what is drawn.
     shown: u64,
+    /// Counts every sample, and how many there were when the pages last took one over.
+    pushed: usize,
+    pushed_shown: usize,
     stage: stage::Stage,
     /// How high the closed memory panel's body came out in the last frame, legends and all, 0 with none of them. The
     /// CPU panel beside it is made as high, so no hole is left under it.
@@ -79,7 +84,7 @@ pub struct Data {
     /// The one the memory chart drew in this frame, picked or not: the list under it marks the same.
     drawn: Rc<RefCell<Option<Pick>>>,
     // one chart per processor
-    cores: PerSample<bool, cores::View>,
+    cores: PerSample<usize, cores::View>,
     // memory by program
     programs: programs::Programs,
     // separate graphics cards
@@ -88,6 +93,8 @@ pub struct Data {
     top: top::Top,
     // task manager layout
     layout: layout::Layout,
+    /// The chosen device's chart over a longer time than the minute.
+    window: PerSample<(Device, usize), Option<Drawn>>,
 }
 
 impl std::fmt::Debug for Data {
@@ -99,6 +106,7 @@ impl std::fmt::Debug for Data {
 impl Data {
     /// Every snapshot, also while the pages are paused: the histories have no hole.
     pub fn push(&mut self, snap: &Snapshot) {
+        self.pushed += 1;
         // memory by program
         self.programs.push(active(Flag::MemoryByProgram), snap);
         // separate graphics cards
@@ -108,6 +116,12 @@ impl Data {
     /// The pages took over the newest snapshot: what they draw is built again.
     pub fn show(&mut self) {
         self.shown += 1;
+        self.pushed_shown = self.pushed;
+    }
+
+    /// How many samples came since the one the page shows: none, but while it is paused.
+    fn behind(&self) -> usize {
+        self.pushed - self.pushed_shown
     }
 }
 
@@ -141,6 +155,55 @@ impl<K: PartialEq, V> PerSample<K, V> {
         *slot = Some((shown, key, v.clone()));
         v
     }
+}
+
+/// A chart's curve, and every second behind it where the curve is thinned.
+type Drawn = (Arc<Series>, Option<Arc<Vec<f32>>>);
+
+/// The newest `n` points, oldest first, but for the `behind` that came while the page was paused.
+fn newest(h: &History, n: usize, behind: usize) -> Vec<f32> {
+    let mut points = h.last_n(n + behind);
+    points.truncate(points.len().saturating_sub(behind));
+    points
+}
+
+/// The point `back` before the newest.
+fn at(h: &History, back: usize) -> Option<f32> {
+    let points = h.iter();
+    let n = points.size_hint().0;
+    let mut points = points;
+    points.nth(n.checked_sub(back + 1)?)
+}
+
+fn history(device: Device, h: &Histories) -> Option<&History> {
+    match device {
+        Device::Cpu => Some(&h.cpu),
+        Device::Memory => Some(&h.mem),
+        Device::Disk(n) => h.disks.get(&n),
+        Device::Network => Some(&h.net),
+        Device::Gpu => Some(&h.gpu),
+    }
+}
+
+/// The device's chart over the last `span` seconds; `None` while there is nothing to draw.
+fn drawn(device: Device, span: usize, s: &PerfState) -> Option<Drawn> {
+    if span == POINTS {
+        return Some((s.readings.get(&device)?.chart.clone()?, None));
+    }
+    // the original's grid has built its open panel's hour
+    if !active(Flag::TaskManagerLayout) {
+        return s.hour.filter(|h| h.device == device).map(|h| (h.series.clone(), Some(h.seconds.clone())));
+    }
+    let data = &s.histories.fork;
+    let drawn = data.window.get(data.shown, (device, span), |_| {
+        let seconds = newest(history(device, s.histories)?, span, data.behind());
+        // as `Histories::hour`: a rate's scale is that of the points shown
+        let peak = seconds.iter().copied().reduce(f32::max)?;
+        let max = if device == Device::Network { nice_ceiling(peak.into(), NET_FLOOR) as f32 } else { 100. };
+        let (values, bucket) = decimated(&seconds, WIDE_POINTS);
+        Some((Arc::new(Series { values, max, span, bucket }), Some(Arc::new(seconds))))
+    });
+    (*drawn).clone()
 }
 
 /// A program of the machine: every process of the same name, in lower case.
@@ -254,7 +317,8 @@ pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<A
 
 /// The body of a device's panel in the original's grid: `original` as it came, or what the options make of it.
 pub fn body(original: AnyElement, device: Device, open: bool, s: &PerfState, look: &Look) -> AnyElement {
-    let chart = chart_body(original, device, open, None, open && has_list(), s, look);
+    let span = if open { RETAINED } else { POINTS };
+    let chart = chart_body(original, device, span, None, open && has_list(), s, look);
     let body = match open.then(|| list(Of::Device(device), s, look)).flatten() {
         Some(list) => v_flex().gap_3().child(chart).child(list).into_any_element(),
         None => chart,
@@ -266,30 +330,31 @@ pub fn body(original: AnyElement, device: Device, open: bool, s: &PerfState, loo
     div().relative().child(body).child(stage.driver()).into_any_element()
 }
 
-/// A device's chart with what the options add to it: the hour or the minute, `height` high where the page sets it, and
+/// A device's chart over `span` seconds with what the options add to it: `height` high where the page sets it, and
 /// `listed` when the programs are listed under it.
 #[allow(unused_variables)]
 fn chart_body(
     original: AnyElement,
     device: Device,
-    hour: bool,
+    span: usize,
     height: Option<f32>,
     listed: bool,
     s: &PerfState,
     look: &Look,
 ) -> AnyElement {
     let memory_height = &s.histories.fork.memory_height;
+    let hour = span != POINTS;
     match device {
         // one chart per processor
         Device::Cpu if active(Flag::CpuCores) => {
-            cores::body(original, hour, height.unwrap_or(if hour { 200. } else { memory_height.get().max(120.) }), s, look)
+            cores::body(original, span, height.unwrap_or(if hour { 200. } else { memory_height.get().max(120.) }), s, look)
         }
         Device::Memory => {
             let mut chart = original;
             let mut taller = false;
             // memory by program
             if active(Flag::MemoryByProgram) {
-                chart = programs::body(chart, hour, listed, s, look);
+                chart = programs::body(chart, span, listed, s, look);
                 taller = true;
             }
             // memory composition
@@ -335,7 +400,19 @@ fn measured(body: AnyElement, height: Rc<Cell<f32>>) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::PerSample;
+    use super::{PerSample, at, newest};
+    use crate::history::History;
+
+    #[test]
+    fn a_paused_page_reads_the_past_it_shows() {
+        let mut h = History::default();
+        (0..5).for_each(|i| h.push(i as f32));
+        assert_eq!(newest(&h, 2, 0), [3.0, 4.0]);
+        assert_eq!(newest(&h, 2, 1), [2.0, 3.0]);
+        assert_eq!(newest(&h, 9, 2), [0.0, 1.0, 2.0]);
+        assert!(newest(&h, 2, 9).is_empty());
+        assert_eq!((at(&h, 0), at(&h, 4), at(&h, 5)), (Some(4.0), Some(0.0), None));
+    }
 
     #[test]
     fn a_view_is_built_once_per_sample_and_again_for_another_key() {

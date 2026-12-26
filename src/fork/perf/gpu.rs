@@ -23,7 +23,7 @@ use windows::Win32::Graphics::DXCore::{
 };
 use windows::core::Interface as _;
 
-use super::{Extra, OPEN_POINTS, Of, PerSample, list, luid_in};
+use super::{Extra, Of, PerSample, WIDE_POINTS, list, luid_in, newest};
 use crate::app::{Device, TaskManager, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::fork::config::{Flag, active};
@@ -163,8 +163,8 @@ pub struct Gpus {
     asked: Vec<u64>,
     /// The card whose panel is open while the page's open panel is the graphics one.
     selected: Rc<Cell<Option<u64>>>,
-    /// Built by whether a panel is open, and which.
-    view: PerSample<Option<u64>, Vec<View>>,
+    /// Built by whether a panel is open, which, and over how many seconds.
+    view: PerSample<Option<(u64, usize)>, Vec<View>>,
 }
 
 /// A card as it is drawn: its panel and its tile.
@@ -172,7 +172,7 @@ struct View {
     adapter: Adapter,
     load: Option<f32>,
     minute: Arc<Series>,
-    /// The hour thinned to the chart's width, and every second of it for the tooltip: only the open panel's.
+    /// The hour, or the span chosen, thinned to the chart's width, and every second of it: only the open panel's.
     hour: Option<(Arc<Series>, Arc<Vec<f32>>)>,
     hot: bool,
     panel_cache: PathCache,
@@ -227,26 +227,27 @@ impl Gpus {
         self.selected.get().filter(|l| adapters.iter().any(|a| a.luid == *l)).or(adapters.first().map(|a| a.luid))
     }
 
-    fn views(&self, shown: u64, open: Option<u64>) -> Rc<Vec<View>> {
+    /// `open`: the card whose panel is open, and how many seconds its chart shows.
+    fn views(&self, shown: u64, open: Option<(u64, usize)>, behind: usize) -> Rc<Vec<View>> {
         self.view.get(shown, open, |before| {
             let adapters = self.adapters();
-            adapters.iter().map(|a| self.build(a, open == Some(a.luid), before)).collect()
+            adapters.iter().map(|a| self.build(a, open.filter(|o| o.0 == a.luid).map(|o| o.1), behind, before)).collect()
         })
     }
 
-    fn build(&self, adapter: &Adapter, open: bool, before: Option<&Vec<View>>) -> View {
+    fn build(&self, adapter: &Adapter, open: Option<usize>, behind: usize, before: Option<&Vec<View>>) -> View {
         static NONE: std::sync::LazyLock<Card> = std::sync::LazyLock::new(Card::default);
         let card = self.cards.get(&adapter.luid).unwrap_or(&NONE);
         let before = before.and_then(|v| v.iter().find(|v| v.adapter.luid == adapter.luid));
         let series = |values, span, bucket| Arc::new(Series { values, max: 100.0, span, bucket });
         View {
             adapter: adapter.clone(),
-            load: card.load.last(),
-            minute: series(card.load.last_n(POINTS), POINTS, 1),
-            hour: open.then(|| {
-                let seconds: Vec<f32> = card.load.iter().collect();
-                let (drawn, bucket) = decimated(&seconds, OPEN_POINTS * 3);
-                (series(drawn, RETAINED, bucket), Arc::new(seconds))
+            load: super::at(&card.load, behind),
+            minute: series(newest(&card.load, POINTS, behind), POINTS, 1),
+            hour: open.map(|span| {
+                let seconds = newest(&card.load, span, behind);
+                let (drawn, bucket) = decimated(&seconds, WIDE_POINTS);
+                (series(drawn, span, bucket), Arc::new(seconds))
             }),
             hot: card.hot.on(),
             panel_cache: before.map(|v| v.panel_cache.clone()).unwrap_or_default(),
@@ -275,7 +276,7 @@ fn memory(luid: u64, snap: &Snapshot) -> (u64, u64) {
 pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     let data = &s.histories.fork;
     let open = data.gpu.open(&data.gpu.adapters(), s.expanded);
-    let views = data.gpu.views(data.shown, open);
+    let views = data.gpu.views(data.shown, open.map(|luid| (luid, RETAINED)), data.behind());
     // two to a row after the other devices' panels, and the last one, alone in its row, takes the whole of it
     let before = devices(s.snap).iter().filter(|d| **d != Device::Gpu).count();
     let last_alone = (before + views.len()) % 2 == 1;
@@ -308,7 +309,7 @@ fn details(a: &Adapter, s: &PerfState) -> (Vec<String>, Vec<String>) {
 pub fn extras(s: &PerfState) -> Vec<Extra> {
     let data = &s.histories.fork;
     let open = data.gpu.open(&data.gpu.adapters(), s.expanded);
-    let views = data.gpu.views(data.shown, open);
+    let views = data.gpu.views(data.shown, open.map(|luid| (luid, data.layout.long_span())), data.behind());
     views
         .iter()
         .enumerate()
@@ -426,7 +427,7 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
 pub fn tiles(mut tiles: Vec<AnyElement>, s: &StripState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     let data = &s.histories.fork;
     tiles.pop();
-    for (i, v) in data.gpu.views(data.shown, None).iter().enumerate() {
+    for (i, v) in data.gpu.views(data.shown, None, data.behind()).iter().enumerate() {
         tiles.push(tile(i, v, s, look, cx));
     }
     tiles

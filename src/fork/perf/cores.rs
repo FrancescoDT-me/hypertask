@@ -8,10 +8,10 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::OPEN_POINTS;
+use super::{OPEN_POINTS, newest};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
-use crate::history::{History, POINTS, RETAINED};
+use crate::history::History;
 use crate::look::Look;
 use crate::perf::{PerfState, decimated};
 use crate::text;
@@ -31,19 +31,15 @@ struct Cell {
     cache: PathCache,
 }
 
-fn build(cores: &[History], open: bool, before: Option<&View>) -> View {
+fn build(cores: &[History], span: usize, behind: usize, before: Option<&View>) -> View {
     let cells = cores
         .iter()
         .enumerate()
         .map(|(i, h)| {
-            let (values, span, bucket) = if open {
-                let (values, bucket) = decimated(&h.iter().collect::<Vec<_>>(), OPEN_POINTS);
-                (values, RETAINED, bucket)
-            } else {
-                (h.last_n(POINTS), POINTS, 1)
-            };
+            let seconds = newest(h, span, behind);
+            let (values, bucket) = decimated(&seconds, OPEN_POINTS);
             Cell {
-                load: h.last().unwrap_or(0.0),
+                load: seconds.last().copied().unwrap_or(0.0),
                 series: Arc::new(Series { values, max: 100.0, span, bucket }),
                 cache: before.and_then(|v| v.cells.get(i)).map(|c| c.cache.clone()).unwrap_or_default(),
             }
@@ -62,14 +58,14 @@ fn columns(n: usize) -> usize {
     (1..=n.clamp(1, 32)).min_by(|a, b| score(*a).total_cmp(&score(*b))).unwrap_or(1)
 }
 
-pub fn body(original: AnyElement, open: bool, height: f32, s: &PerfState, look: &Look) -> AnyElement {
+pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look: &Look) -> AnyElement {
     let cores = &s.histories.cores;
     // the first pass has no per-processor figures: the original says how the wait goes
     if cores.is_empty() {
         return original;
     }
     let data = &s.histories.fork;
-    let view = data.cores.get(data.shown, open, |before| build(cores, open, before));
+    let view = data.cores.get(data.shown, span, |before| build(cores, span, data.behind(), before));
     let (n, cols) = (view.cells.len(), columns(view.cells.len()));
     let rows = n.div_ceil(cols);
     let pal = &look.palette;
@@ -116,7 +112,7 @@ pub fn body(original: AnyElement, open: bool, height: f32, s: &PerfState, look: 
 #[cfg(test)]
 mod tests {
     use super::{build, columns};
-    use crate::history::{History, RETAINED};
+    use crate::history::{History, POINTS, RETAINED};
 
     #[test]
     fn the_grid_is_wide_and_has_few_holes() {
@@ -137,9 +133,9 @@ mod tests {
             h.push((i % 100) as f32);
         }
         let cores = vec![h.clone(), h];
-        let minute = build(&cores, false, None);
+        let minute = build(&cores, POINTS, 0, None);
         assert_eq!((minute.cells.len(), minute.cells[0].series.values.len()), (2, 60));
-        let hour = build(&cores, true, Some(&minute));
+        let hour = build(&cores, RETAINED, 0, Some(&minute));
         let s = &hour.cells[1].series;
         assert!(s.values.len() <= super::OPEN_POINTS && s.span == RETAINED);
         assert!(s.values.len() * s.bucket >= RETAINED);

@@ -2,8 +2,9 @@
 //! and the chosen one large beside it. The charts, the figures and the other options' parts are the same as in the
 //! original's grid.
 //!
-//! The page's "open panel" of the original means "the hour" here: nothing open is the minute, and the original keeps
-//! building the hour of the device that is open. Opening a device from the Now strip chooses it.
+//! The page's "open panel" of the original means "longer than the minute" here: nothing open is the minute. How much
+//! longer is the layout's own: the hour, or with "Time window" also 5 or 30 minutes, kept from one device to the next.
+//! Opening a device from the Now strip chooses it.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -16,11 +17,12 @@ use gpui_kit::*;
 
 use super::facts::{self, Facts};
 use super::stage::Key;
-use super::{Extra, Flag, Of, active, chart_body, extras, has_list, list};
+use super::{Extra, Flag, Of, active, chart_body, drawn, extras, has_list, list};
 use crate::app::{Device, TaskManager, device_color, device_label, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::empty;
 use crate::format;
+use crate::history::{POINTS, RETAINED};
 use crate::look::Look;
 use crate::motion::springs;
 use crate::perf::{CONTEXT, Collapse, PerfState, chart, details, hardware_details, subtitle};
@@ -32,10 +34,18 @@ const CHART_HEIGHT: f32 = 240.;
 #[derive(Clone, Default)]
 pub struct Layout {
     chosen: Rc<Cell<Option<Of>>>,
+    /// How many seconds an open device shows; `None`: the hour.
+    long: Rc<Cell<Option<usize>>>,
     /// The small charts' paths, kept between frames, by the row's id.
     caches: Rc<RefCell<HashMap<u64, PathCache>>>,
     /// How wide the chosen device's part is, as of the last frame.
     width: Rc<Cell<f32>>,
+}
+
+impl Layout {
+    pub fn long_span(&self) -> usize {
+        self.long.get().filter(|_| active(Flag::TimeWindow) && active(Flag::TaskManagerLayout)).unwrap_or(RETAINED)
+    }
 }
 
 /// A device in the list.
@@ -161,7 +171,7 @@ fn row(item: &Item, on: bool, s: &PerfState, look: &Look, cx: &mut Context<TaskM
     let small = item.minute.clone().map(|series| sparkline(series, color, s.drawing.clone(), cache, Shape::PANEL));
     let (slot, of, device) = (state.chosen.clone(), item.of, item.device());
     let select = item.extra.as_ref().map(|e| e.select.clone());
-    // the hour stays the hour from one device to the next
+    // the span stays the same from one device to the next
     let other_hour = s.expanded.is_some_and(|d| d != device);
     let row = h_flex()
         .id(("fork-perf-row", item.id()))
@@ -204,7 +214,9 @@ fn row(item: &Item, on: bool, s: &PerfState, look: &Look, cx: &mut Context<TaskM
 fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> AnyElement {
     let pal = &look.palette;
     let device = item.device();
-    let hour = s.expanded == Some(device);
+    let open = s.expanded == Some(device);
+    let layout = &s.histories.fork.layout;
+    let span = if open { layout.long_span() } else { POINTS };
     let color = device_color(device, &look.metrics);
     let (name, facts, body) = match &item.extra {
         Some(e) => {
@@ -220,10 +232,10 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
             }
             let facts = Facts { live, fixed: s.hardware.map(|hw| hardware_details(device, hw)).unwrap_or_default() };
             let name = s.hardware.and_then(|hw| subtitle(device, hw)).map(SharedString::from);
-            (name, facts, chart_body(plain(item, device, s, look), device, hour, Some(CHART_HEIGHT), has_list(), s, look))
+            (name, facts, chart_body(plain(device, span, s, look), device, span, Some(CHART_HEIGHT), has_list(), s, look))
         }
     };
-    let span = |label: &'static str, on: bool| {
+    let button = |label: &'static str, on: bool| {
         div()
             .id(label)
             .px_2()
@@ -237,16 +249,36 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
             .when(!on, |el| el.cursor_pointer().hover(|el| el.bg(pal.hover)))
             .child(label)
     };
-    let minute_button = span(text::fork_one_minute(), !hour)
-        .when(hour, |el| el.on_click(cx.listener(|this, _, _, cx| this.collapse_panel(cx))));
-    let hour_button = span(text::fork_one_hour(), hour)
-        .when(!hour, |el| el.on_click(cx.listener(move |this, _, window, cx| this.toggle_panel(device, window, cx))));
-    // Another device comes in as another page does, from a little below; the hour takes the minute's place in a fade.
+    let mut spans = vec![(text::fork_one_minute(), POINTS)];
+    // time window
+    if active(Flag::TimeWindow) {
+        spans.extend([(text::fork_five_minutes(), 5 * 60), (text::fork_thirty_minutes(), 30 * 60)]);
+    }
+    spans.push((text::fork_one_hour(), RETAINED));
+    let buttons = spans.into_iter().map(|(label, seconds)| {
+        let long = layout.long.clone();
+        let on = seconds == span;
+        button(label, on).when(!on, |el| {
+            el.on_click(cx.listener(move |this, _, window, cx| {
+                if seconds == POINTS {
+                    return this.collapse_panel(cx);
+                }
+                long.set(Some(seconds));
+                if open {
+                    cx.notify();
+                } else {
+                    this.toggle_panel(device, window, cx);
+                }
+            }))
+        })
+    });
+    let buttons = h_flex().gap_1().children(buttons.collect::<Vec<_>>());
+    // Another device comes in as another page does, from a little below; another span takes the last one's place in a fade.
     // The first one drawn comes in with the page.
     let stage = &s.histories.fork.stage;
     let start = if stage.is_first() { 1. } else { 0. };
     let coming = stage.go(Key::Panel(item.of), 1., start, springs::LIVELY);
-    let turned = stage.go(Key::Chart(item.of, hour), 1., if coming < 1. { 1. } else { start }, springs::SMOOTH);
+    let turned = stage.go(Key::Chart(item.of, span), 1., if coming < 1. { 1. } else { start }, springs::SMOOTH);
     v_flex()
         .relative()
         .top(px((1. - coming) * 10.))
@@ -274,7 +306,7 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
                                 .text_color(if item.minute.is_some() { color } else { pal.text_tertiary })
                                 .child(item.value.clone()),
                         )
-                        .child(h_flex().gap_1().child(minute_button).child(hour_button)),
+                        .child(buttons),
                 ),
         )
         .child(div().opacity(turned.clamp(0., 1.)).child(body))
@@ -284,11 +316,10 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
 }
 
 /// The device's chart as the original draws it, or its word that there is nothing to draw.
-fn plain(item: &Item, device: Device, s: &PerfState, look: &Look) -> AnyElement {
+fn plain(device: Device, span: usize, s: &PerfState, look: &Look) -> AnyElement {
     let pal = &look.palette;
-    let hour = s.hour.filter(|h| s.expanded == Some(device) && h.device == device);
     let place = div().h(px(CHART_HEIGHT));
-    let (Some(minute), Some(reading)) = (&item.minute, s.readings.get(&device)) else {
+    let (Some((series, seconds)), Some(reading)) = (drawn(device, span, s), s.readings.get(&device)) else {
         return place
             .child(empty::empty_state(pal, "icons/chart-line.svg", text::no_data().into(), None))
             .into_any_element();
@@ -297,8 +328,8 @@ fn plain(item: &Item, device: Device, s: &PerfState, look: &Look) -> AnyElement 
         .child(chart(
             s.drawing.clone(),
             device,
-            hour.map_or_else(|| minute.clone(), |h| h.series.clone()),
-            hour.map(|h| h.seconds.clone()),
+            series,
+            seconds,
             s.caches.get(&device).cloned().unwrap_or_default(),
             reading.fmt,
             device_color(device, &look.metrics),

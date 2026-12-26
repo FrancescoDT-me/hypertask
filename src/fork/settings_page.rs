@@ -32,6 +32,8 @@ const BUILT: &[Flag] = &[
     Flag::GpuSplit,
     // heaviest programs
     Flag::TopPrograms,
+    // time window
+    Flag::TimeWindow,
     // task manager layout
     Flag::TaskManagerLayout,
 ];
