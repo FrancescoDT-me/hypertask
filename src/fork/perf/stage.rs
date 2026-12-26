@@ -28,8 +28,8 @@ pub enum Key {
     Device,
     /// The chosen device's panel coming in, 0 to 1.
     Panel(Of),
-    /// Its chart, after the minute was changed for the hour or back.
-    Chart(Of, bool),
+    /// Its chart, after another span of time was chosen, in seconds.
+    Chart(Of, usize),
     /// The memory chart's share moving to another place, counted.
     Share(u64),
     /// A part of the memory's bar.

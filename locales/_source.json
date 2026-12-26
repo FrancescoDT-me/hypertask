@@ -204,10 +204,10 @@
   "en": "Time window"
  },
  {
-  "id": "6e13f7cb",
-  "key": "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart",
-  "tr": "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart",
-  "en": "Buttons for 1 min, 5 min, 15 min and 1 h, for every chart"
+  "id": "b34bac65",
+  "key": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h",
+  "tr": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h",
+  "en": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h"
  },
  {
   "id": "7d7d05bd",
@@ -262,6 +262,18 @@
   "key": "1 min",
   "tr": "1 min",
   "en": "1 min"
+ },
+ {
+  "id": "af91da8c",
+  "key": "5 min",
+  "tr": "5 min",
+  "en": "5 min"
+ },
+ {
+  "id": "e1cd9076",
+  "key": "30 min",
+  "tr": "30 min",
+  "en": "30 min"
  },
  {
   "id": "3f5aa514",
