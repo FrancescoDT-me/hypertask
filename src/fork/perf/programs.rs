@@ -59,7 +59,7 @@ pub struct Programs {
     /// From the top of the memory in use down: every program by its number, and the system (`None`).
     order: Rc<RefCell<Vec<Option<u16>>>>,
     turn: Rc<RefCell<Turn>>,
-    view: PerSample<(bool, Option<Pick>), View>,
+    view: PerSample<(usize, Option<Pick>), View>,
 }
 
 /// The share's way from one place in the chart to another.
@@ -187,13 +187,13 @@ impl History {
     }
 
     /// `which`: a program's number, or `None` for the system. `order`: what lies on what, from the top.
-    fn view(&self, open: bool, which: Option<u16>, order: &[Option<u16>]) -> View {
+    /// `behind`: how many of the newest seconds the page does not show yet.
+    fn view(&self, span: usize, behind: usize, which: Option<u16>, order: &[Option<u16>]) -> View {
         let mut above: Vec<Option<u16>> = order.iter().copied().take_while(|p| *p != which).collect();
         above.sort_unstable();
-        let span = if open { RETAINED } else { POINTS };
-        let bucket = if open { RETAINED.div_ceil(OPEN_POINTS) } else { 1 };
-        let skip = self.seconds.len().saturating_sub(span);
-        let seconds: Vec<&Second> = self.seconds.iter().skip(skip).collect();
+        let bucket = span.div_ceil(OPEN_POINTS);
+        let end = self.seconds.len().saturating_sub(behind);
+        let seconds: Vec<&Second> = self.seconds.range(end.saturating_sub(span)..end).collect();
         // counted from the newest second, as the original thins its hour; the mean of both edges
         let mut edges: Vec<(f32, f32)> = seconds
             .rchunks(bucket)
@@ -211,7 +211,7 @@ impl History {
             Some(p) => self.key(p).map(Pick::Program),
             None => Some(Pick::System),
         };
-        let now = self.seconds.back().map_or(0.0, |s| share(s, which));
+        let now = seconds.last().map_or(0.0, |s| share(s, which));
         let (value, names) = (self.bytes(now), self.named());
         View { pick, label, value, names, which, above, edges, span, bucket, laid_out: RefCell::new(None) }
     }
@@ -298,7 +298,7 @@ impl Programs {
 }
 
 /// `listed`: the programs are listed under the panel and picked there.
-pub fn body(original: AnyElement, open: bool, listed: bool, s: &PerfState, look: &Look) -> AnyElement {
+pub fn body(original: AnyElement, span: usize, listed: bool, s: &PerfState, look: &Look) -> AnyElement {
     let data = &s.histories.fork;
     let history = &data.programs.history;
     if history.seconds.len() < 2 {
@@ -306,7 +306,7 @@ pub fn body(original: AnyElement, open: bool, listed: bool, s: &PerfState, look:
     }
     let pal = &look.palette;
     let picked = data.pick.borrow().clone();
-    let view = data.programs.view.get(data.shown, (open, picked.clone()), |_| {
+    let view = data.programs.view.get(data.shown, (span, picked.clone()), |_| {
         let number = |name: &String| history.numbers.get(name).copied();
         let which = match &picked {
             Some(Pick::System) => None,
@@ -320,7 +320,7 @@ pub fn body(original: AnyElement, open: bool, listed: bool, s: &PerfState, look:
         };
         let mut order = data.programs.order.borrow_mut();
         history.settle(&mut order);
-        history.view(open, which, &order)
+        history.view(span, data.behind(), which, &order)
     });
     data.drawn.replace(view.pick.clone());
     let (from, done) = {
@@ -519,11 +519,11 @@ mod tests {
     fn an_hour_is_thinned_and_stays_small() {
         let top: Vec<(u16, f32)> = (0..KEPT as u16).map(|i| (i, 1.0)).collect();
         let h = history(vec![second(&top); RETAINED]);
-        let v = h.view(true, Some(0), &[Some(0)]);
+        let v = h.view(RETAINED, 0, Some(0), &[Some(0)]);
         assert!(v.edges.len() <= super::OPEN_POINTS);
         assert!(v.edges.len() * v.bucket >= RETAINED);
         assert!((v.edges[0].1 - v.edges[0].0 - 1.0).abs() < 0.01);
-        assert_eq!(h.view(false, Some(0), &[Some(0)]).edges.len(), 60);
+        assert_eq!(h.view(60, 0, Some(0), &[Some(0)]).edges.len(), 60);
         let bytes = RETAINED * (size_of::<Second>() + KEPT * size_of::<(u16, f32)>());
         assert!(bytes < 1024 * 1024, "{bytes} bytes for an hour");
     }
