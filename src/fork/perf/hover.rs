@@ -43,6 +43,8 @@ pub enum Chart {
     Of(Of),
     /// One processor's, of the grid of them.
     Core(usize),
+    /// The two lines of a disk or of the network.
+    Pair(Device),
     /// The power's last day, a point a minute: not a number where nothing was recorded.
     Day,
 }
@@ -51,6 +53,7 @@ impl Chart {
     fn of(self) -> Of {
         match self {
             Chart::Of(of) => of,
+            Chart::Pair(device) => Of::Device(device),
             Chart::Core(_) => Of::Device(Device::Cpu),
             Chart::Day => Of::Device(Device::Power),
         }
@@ -86,9 +89,19 @@ pub struct Subject<'a> {
     pub title: String,
     /// The curve as it is drawn.
     pub series: &'a Arc<Series>,
-    /// Every second of it.
+    /// Every second of it, or under two lines (`pair`) of the device's own figure.
     pub history: Option<&'a History>,
     pub color: Hsla,
+    pub pair: Option<Pair<'a>>,
+}
+
+/// A chart of two lines: `Subject::series` is the first.
+pub struct Pair<'a> {
+    pub second: &'a Arc<Series>,
+    /// Every second of the first.
+    pub seconds: &'a History,
+    /// The scale of the device's own figure, which the card is headed with: the lines have another.
+    pub scale: f32,
 }
 
 /// A point of the curve under the pointer.
@@ -176,7 +189,8 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let behind = if on.chart == Chart::Day { data.behind() } else { data.back() };
     let power = on.chart.of() == Of::Device(Device::Power);
     // a thinned point of the power is the mean of its seconds, not one of them
-    let second = |back: usize| on.history.filter(|_| !power).and_then(|h| at(h, back + behind));
+    let drawn_from = on.pair.as_ref().map(|p| p.seconds).or(on.history);
+    let second = |back: usize| drawn_from.filter(|_| !power).and_then(|h| at(h, back + behind));
     let found = find(x, w, shift, on.series, second).filter(|f| f.value.is_finite());
 
     let line = |x: f32| {
@@ -194,7 +208,12 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
                 dot.ml(px(-size / 2.)).mt(px(2. * share - 1. - size / 2.)).rounded_full().border_2()
             };
             // clipped like the curve, but for the dot: half of it at the edge would look cut
-            vec![line(f.x), dot(f.value).bg(on.color).border_color(ground(pal))]
+            let mut marks = vec![line(f.x)];
+            // the second line's is a ring
+            let other = on.pair.as_ref().and_then(|p| find(x, w, shift, p.second, |_| None));
+            marks.extend(other.map(|o| dot(o.value).bg(ground(pal)).border_color(on.color)));
+            marks.push(dot(f.value).bg(on.color).border_color(ground(pal)));
+            marks
         }
         None => vec![line(x)],
     };
@@ -207,7 +226,7 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let body = match found {
         Some(f) => {
             // the figure of the second named
-            let exact = on.history.filter(|_| power).and_then(|h| at(h, f.back + behind));
+            let exact = on.history.filter(|_| power || on.pair.is_some()).and_then(|h| at(h, f.back + behind));
             details(&on, Found { value: exact.unwrap_or(f.value), ..f }, s, look)
         }
         None => div().text_color(pal.text_secondary).child(text::fork_not_measured()).into_any_element(),
@@ -289,7 +308,7 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
     let pal = &look.palette;
     let day = on.chart == Chart::Day;
     let (of, behind) = (on.chart.of(), if day { data.behind() } else { data.back() });
-    let max = on.series.max;
+    let max = on.pair.as_ref().map_or(on.series.max, |p| p.scale);
     let past: &Past = &data.past;
     let back = f.back + behind;
     let total = s.snap.map_or(0, |snap| snap.mem_total);

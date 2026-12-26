@@ -435,6 +435,7 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
         series: &series,
         history: load_of(luid, s.histories),
         color: look.metrics.gpu,
+        pair: None,
     };
     let over = over(on, s, look);
     let line = sparkline(series, look.metrics.gpu, s.drawing.clone(), v.panel_cache.clone(), Shape::PANEL);

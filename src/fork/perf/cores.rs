@@ -104,7 +104,7 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
             )
             .map(|el| {
                 let title = text::fork_processor(i);
-                let on = Subject { chart: Chart::Core(i), title, series: &c.series, history: cores.get(i), color };
+                let on = Subject { chart: Chart::Core(i), title, series: &c.series, history: cores.get(i), color, pair: None };
                 let el = el.children(over(on, s, look));
                 // details under the pointer
                 if active(Flag::HoverCards) {

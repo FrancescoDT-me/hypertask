@@ -138,6 +138,7 @@ fn over(span: usize, height: f32, s: &PerfState, look: &Look) -> Option<AnyEleme
         series: &d.total,
         history: Some(&s.power.totals),
         color: look.metrics.power,
+        pair: None,
     };
     let pointed = super::over(on, s, look);
     Some(div().absolute().inset_0().children(names(&d.stacked, height, s, look)).children(pointed).into_any_element())
@@ -189,6 +190,7 @@ fn over_day(series: &Arc<Series>, s: &PerfState, look: &Look) -> Option<AnyEleme
         series,
         history: None,
         color: look.metrics.power,
+        pair: None,
     };
     super::over(on, s, look)
 }

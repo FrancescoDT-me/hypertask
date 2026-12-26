@@ -34,6 +34,8 @@ const BUILT: &[Flag] = &[
     Flag::TopPrograms,
     // time window
     Flag::TimeWindow,
+    // separate reads and writes
+    Flag::ReadWriteSplit,
     // details under the pointer
     Flag::HoverCards,
     // task manager layout

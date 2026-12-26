@@ -38,6 +38,8 @@ mod layout;
 mod facts;
 // the machine's power, for all of them
 mod power;
+// separate reads and writes
+mod pairs;
 // details under the pointer
 mod hover;
 // details under the pointer
@@ -102,6 +104,8 @@ pub struct Data {
     power: power::Power,
     /// The chosen device's chart over a longer time than the minute.
     window: PerSample<(Device, usize, Option<usize>), Option<Drawn>>,
+    // separate reads and writes
+    pairs: pairs::Pairs,
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
@@ -123,6 +127,8 @@ impl Data {
         self.programs.push(active(Flag::MemoryByProgram), snap);
         // separate graphics cards
         self.gpu.push(active(Flag::GpuSplit), snap);
+        // separate reads and writes
+        self.pairs.push(active(Flag::ReadWriteSplit), snap);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -256,6 +262,7 @@ fn pointed(device: Device, span: usize, s: &PerfState, look: &Look) -> Option<An
         series: &series,
         history: history(device, s.histories),
         color: device_color(device, &look.metrics),
+        pair: None,
     };
     over(on, s, look)
 }
@@ -409,6 +416,11 @@ fn chart_body(
             let size = s.sizes.get(&device.key()).copied().unwrap_or_default();
             let beside = if hour || size != ChartSize::Medium { 0. } else { memory_height.get() };
             cores::body(original, span, height.unwrap_or(size.chart_height(hour).max(beside)), s, look)
+        }
+        // separate reads and writes
+        Device::Disk(_) | Device::Network if active(Flag::ReadWriteSplit) => {
+            let size = s.sizes.get(&device.key()).copied().unwrap_or_default();
+            pairs::body(original, device, span, height, size.chart_height(hour), s, look)
         }
         Device::Memory => {
             // details under the pointer: over the program's share too
