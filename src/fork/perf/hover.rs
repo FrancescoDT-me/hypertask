@@ -410,6 +410,11 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
             {
                 rows.push(row(text::fork_all_processors().into(), Some(f64::from(all) / 100.), format::percent(all)));
             }
+            // kernel time
+            let core = if let Chart::Core(i) = on.chart { Some(i) } else { None };
+            if let Some(kernel) = data.kernel.share(core, back) {
+                rows.push(row(text::fork_kernel().into(), Some(f64::from(kernel) / 100.), format::percent(kernel)));
+            }
             processors = bars(on, back, s, pal);
         }
         Of::Device(Device::Memory) if total > 0 => {

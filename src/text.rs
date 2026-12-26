@@ -77,7 +77,10 @@ pub fn fork_kernel_time() -> &'static str {
     t!("Kernel time")
 }
 pub fn fork_kernel_time_desc() -> &'static str {
-    t!("The system's share of CPU time in a darker shade")
+    t!("The part of the CPU time that Windows and its drivers take, marked in the chart")
+}
+pub fn fork_kernel() -> &'static str {
+    t!("Kernel")
 }
 pub fn fork_memory_by_program() -> &'static str {
     t!("Memory by program")

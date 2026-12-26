@@ -40,6 +40,8 @@ mod facts;
 mod power;
 // separate reads and writes
 mod pairs;
+// kernel time
+mod kernel;
 // details under the pointer
 mod hover;
 // details under the pointer
@@ -60,6 +62,8 @@ pub struct Sample {
     gpus: Option<Vec<gpu::Load>>,
     // heaviest programs
     gpu_programs: Option<Vec<top::GpuUse>>,
+    // kernel time
+    kernel: Option<Vec<f32>>,
 }
 
 /// Called by `pdh::Counters::sample` on the collector's thread. `engines` are the "GPU Engine" counter's instances.
@@ -72,6 +76,8 @@ pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
         gpus: engines.filter(|_| active(Flag::GpuSplit)).map(gpu::loads),
         // heaviest programs
         gpu_programs: engines.filter(|_| active(Flag::TopPrograms) || active(Flag::HoverCards)).map(top::gpu_uses),
+        // kernel time
+        kernel: kernel::sample(active(Flag::KernelTime)),
     }
 }
 
@@ -106,6 +112,8 @@ pub struct Data {
     window: PerSample<(Device, usize, Option<usize>), Option<Drawn>>,
     // separate reads and writes
     pairs: pairs::Pairs,
+    // kernel time
+    kernel: kernel::Kernel,
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
@@ -129,6 +137,8 @@ impl Data {
         self.gpu.push(active(Flag::GpuSplit), snap);
         // separate reads and writes
         self.pairs.push(active(Flag::ReadWriteSplit), snap);
+        // kernel time
+        self.kernel.push(active(Flag::KernelTime), snap);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -416,6 +426,11 @@ fn chart_body(
             let size = s.sizes.get(&device.key()).copied().unwrap_or_default();
             let beside = if hour || size != ChartSize::Medium { 0. } else { memory_height.get() };
             cores::body(original, span, height.unwrap_or(size.chart_height(hour).max(beside)), s, look)
+        }
+        // kernel time
+        Device::Cpu if active(Flag::KernelTime) => {
+            let chart = div().relative().child(original).children(kernel::over_chart(span, s, look)).into_any_element();
+            under(chart, pointed(device, span, s, look))
         }
         // separate reads and writes
         Device::Disk(_) | Device::Network if active(Flag::ReadWriteSplit) => {

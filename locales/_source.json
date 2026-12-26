@@ -132,10 +132,16 @@
   "en": "Kernel time"
  },
  {
-  "id": "4c860f46",
-  "key": "The system's share of CPU time in a darker shade",
-  "tr": "The system's share of CPU time in a darker shade",
-  "en": "The system's share of CPU time in a darker shade"
+  "id": "5b8c7311",
+  "key": "The part of the CPU time that Windows and its drivers take, marked in the chart",
+  "tr": "The part of the CPU time that Windows and its drivers take, marked in the chart",
+  "en": "The part of the CPU time that Windows and its drivers take, marked in the chart"
+ },
+ {
+  "id": "0ff98bf8",
+  "key": "Kernel",
+  "tr": "Kernel",
+  "en": "Kernel"
  },
  {
   "id": "8e24011f",

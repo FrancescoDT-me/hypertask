@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::hover::{Chart, Subject};
-use super::{Flag, OPEN_POINTS, active, newest, over};
+use super::{Flag, OPEN_POINTS, active, highlight, kernel, newest, over};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
 use crate::history::History;
@@ -21,6 +21,8 @@ use crate::text;
 const ROW: f32 = 36.;
 /// With more columns than this a chart has no room for its figure; the tooltip has it.
 const FIGURE_COLUMNS: usize = 6;
+/// The line above the grid, with the gap under it.
+const LEGEND: f32 = 20.;
 
 pub struct View {
     cells: Vec<Cell>,
@@ -30,10 +32,18 @@ struct Cell {
     load: f32,
     series: Arc<Series>,
     cache: PathCache,
+    // kernel time
+    kernel: Option<(Arc<Series>, PathCache)>,
 }
 
-/// `back`: how many of the newest seconds are not shown.
-fn build(cores: &[History], span: usize, back: usize, before: Option<&View>) -> View {
+/// `back`: how many of the newest seconds are not shown. `kernel`: a processor's share of kernel time.
+fn build<'a>(
+    cores: &[History],
+    kernel: impl Fn(usize) -> Option<&'a History>,
+    span: usize,
+    back: usize,
+    before: Option<&View>,
+) -> View {
     let before = |i: usize| before.and_then(|v| v.cells.get(i));
     let cells = cores
         .iter()
@@ -41,10 +51,16 @@ fn build(cores: &[History], span: usize, back: usize, before: Option<&View>) -> 
         .map(|(i, h)| {
             let seconds = newest(h, span, back);
             let (values, bucket) = decimated(&seconds, OPEN_POINTS);
+            let kernel = kernel(i).map(|h| {
+                let (values, bucket) = decimated(&newest(h, span, back), OPEN_POINTS);
+                let cache = before(i).and_then(|c| c.kernel.as_ref()).map(|k| k.1.clone()).unwrap_or_default();
+                (Arc::new(Series { values, max: 100.0, span, bucket }), cache)
+            });
             Cell {
                 load: seconds.last().copied().unwrap_or(0.0),
                 series: Arc::new(Series { values, max: 100.0, span, bucket }),
                 cache: before(i).map(|c| c.cache.clone()).unwrap_or_default(),
+                kernel,
             }
         })
         .collect();
@@ -68,7 +84,7 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
         return original;
     }
     let data = &s.histories.fork;
-    let view = data.cores.get(data.shown, (span, data.anchor()), |before| build(cores, span, data.back(), before));
+    let view = data.cores.get(data.shown, (span, data.anchor()), |before| build(cores, |i| data.kernel.core(i), span, data.back(), before));
     let (n, cols) = (view.cells.len(), columns(view.cells.len()));
     let rows = n.div_ceil(cols);
     let pal = &look.palette;
@@ -89,6 +105,11 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
                 c.cache.clone(),
                 Shape::PANEL,
             )))
+            // kernel time
+            .children(c.kernel.as_ref().map(|(series, cache)| {
+                let area = sparkline(series.clone(), highlight(color, pal), s.drawing.clone(), cache.clone(), kernel::SHAPE);
+                div().absolute().inset_0().child(area)
+            }))
             .child(
                 h_flex()
                     .absolute()
@@ -114,9 +135,17 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
             })
             .into_any_element()
     };
+    // kernel time: what the small charts have no room to say
+    let named = [kernel::legend(s, look).map(IntoElement::into_any_element)];
+    let named: Vec<AnyElement> = named.into_iter().flatten().collect();
+    let row = if named.is_empty() { 0. } else { LEGEND };
     v_flex()
-        .h(px(height.max(rows as f32 * ROW)))
+        .h(px(height.max(rows as f32 * ROW + row)))
         .gap_1()
+        .when(!named.is_empty(), |el| {
+            let line = h_flex().flex_none().h(px(LEGEND - 4.)).justify_end().items_center().gap_4();
+            el.child(line.text_xs().text_color(pal.text_secondary).children(named))
+        })
         .children((0..rows).map(|r| h_flex().flex_1().min_h_0().gap_1().children((0..cols).map(|c| cell(r * cols + c)))))
         .into_any_element()
 }
@@ -145,12 +174,13 @@ mod tests {
             h.push((i % 100) as f32);
         }
         let cores = vec![h.clone(), h];
-        let minute = build(&cores, POINTS, 0, None);
+        let minute = build(&cores, |_| None, POINTS, 0, None);
         assert_eq!((minute.cells.len(), minute.cells[0].series.values.len()), (2, 60));
-        let hour = build(&cores, RETAINED, 0, Some(&minute));
+        let hour = build(&cores, |i| cores.get(i), RETAINED, 0, Some(&minute));
         let s = &hour.cells[1].series;
         assert!(s.values.len() <= super::OPEN_POINTS && s.span == RETAINED);
         assert!(s.values.len() * s.bucket >= RETAINED);
         assert_eq!(hour.cells[1].load, 99.0);
+        assert!(minute.cells[1].kernel.is_none() && hour.cells[1].kernel.is_some());
     }
 }

@@ -36,6 +36,8 @@ const BUILT: &[Flag] = &[
     Flag::TimeWindow,
     // separate reads and writes
     Flag::ReadWriteSplit,
+    // kernel time
+    Flag::KernelTime,
     // details under the pointer
     Flag::HoverCards,
     // task manager layout

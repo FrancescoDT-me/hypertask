@@ -186,7 +186,7 @@ fn value(counter: Option<PDH_HCOUNTER>, extra: u32) -> Option<f64> {
 
 /// Every instance of a wildcard counter, by instance name. Instances come and go (a process starts using the GPU),
 /// and PDH lists the current ones on each collection.
-fn array(counter: Option<PDH_HCOUNTER>) -> Option<Vec<(String, f64)>> {
+pub(crate) fn array(counter: Option<PDH_HCOUNTER>) -> Option<Vec<(String, f64)>> { // fork: visible to it
     array_with(counter, 0)
 }
 
@@ -273,7 +273,7 @@ fn core_instance(name: &str) -> Option<(u16, u16)> {
 }
 
 /// The cores in order. A machine has at most a few hundred; the cap keeps a misbehaving counter from growing a list.
-fn cores(instances: Option<Vec<(String, f64)>>) -> Vec<CoreLoad> {
+pub(crate) fn cores(instances: Option<Vec<(String, f64)>>) -> Vec<CoreLoad> { // fork: visible to it
     let mut out: Vec<CoreLoad> = instances
         .iter()
         .flatten()
