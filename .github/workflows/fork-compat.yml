@@ -29,6 +29,8 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
       UPSTREAM: https://github.com/gelenmedya/hypertask
+      # colours would hide the first error line from the `grep`s below
+      CARGO_TERM_COLOR: never
     steps:
       - name: Tag
         run: |
@@ -67,11 +69,13 @@ jobs:
         with:
           key: fork-compat
 
+      # Without `-D warnings`: each new Rust brings new style warnings, also for the original's code. What does not
+      # compile, and what clippy holds for a mistake, still fails.
       - name: Clippy
         id: clippy
         run: |
           set -o pipefail
-          if ! cargo clippy --all-targets --locked -- -D warnings 2>&1 | tee clippy.log; then
+          if ! cargo clippy --all-targets --locked 2>&1 | tee clippy.log; then
             line=$(grep -m1 -E '^error' clippy.log || echo "clippy failed")
             echo "::error title=FORK-COMPAT clippy::$line"
             exit 1
