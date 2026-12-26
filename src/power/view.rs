@@ -33,9 +33,6 @@ const FLOOR_W: f64 = 50.0;
 /// An opened panel's hour is thinned to about the chart's width.
 const HOUR_WIDTH_PX: usize = 1400;
 
-/// fork: a span's chart and every second's total behind it.
-pub type PowerChart = (Arc<Stacked>, Arc<Vec<f32>>);
-
 /// The Power panel's state, kept by the window and fed once per sample.
 #[derive(Default)]
 pub struct PowerPanel {
@@ -43,7 +40,7 @@ pub struct PowerPanel {
     /// Each group's watts, a point a sample, the last hour; and the totals.
     pub groups: [History; 5], // fork: `pub`
     pub totals: History, // fork: `pub`
-    pub fork: std::cell::RefCell<Option<PowerChart>>, // fork: drawn in this frame in place of the hour
+    pub fork: std::cell::RefCell<[Option<AnyElement>; 2]>, // fork: what lies over the chart and the day's in this frame
     pub log: PowerLog,
     pub hour: Stats,
     pub day: Stats,
@@ -55,11 +52,11 @@ pub struct PowerPanel {
     pub usb: Option<UsbPower>,
     usb_at: Option<Instant>,
     /// The charts, built once per sample: the minute for a closed card, the hour for an opened one.
-    pub minute: Option<Arc<Stacked>>, // fork: `pub`, for `fork::perf::layout`
+    minute: Option<Arc<Stacked>>,
     hour_chart: Option<(Arc<Stacked>, Arc<Vec<f32>>)>,
     cache: StackCache,
     /// The last sample's minute, and an opened panel's day: each minute's mean total, `None` where nothing was recorded.
-    minute_now: u32,
+    pub minute_now: u32, // fork: `pub`
     day_chart: Option<Arc<Vec<Option<f32>>>>,
 }
 
@@ -286,7 +283,7 @@ fn now_block(b: &Breakdown, look: &Look) -> AnyElement {
 /// An opened panel's last day, a column per pixel (the minutes under it averaged), each as tall as the mean total of
 /// its minutes; where nothing was recorded (HyperTask was not running) there is no column, so a gap reads as a gap,
 /// not as a machine that took nothing.
-fn day_chart(data: Arc<Vec<Option<f32>>>, look: &Look) -> AnyElement {
+fn day_chart(data: Arc<Vec<Option<f32>>>, over: Option<AnyElement>, look: &Look) -> AnyElement {
     let pal = &look.palette;
     let color = look.metrics.power;
     let peak = data.iter().flatten().fold(0.0f32, |a, b| a.max(*b));
@@ -325,7 +322,7 @@ fn day_chart(data: Arc<Vec<Option<f32>>>, look: &Look) -> AnyElement {
                 .child(text::power_last_day().to_uppercase())
                 .child(format::watts(top)),
         )
-        .child(div().h(px(56.)).border_b_1().border_color(pal.divider).child(bars))
+        .child(div().relative().h(px(56.)).border_b_1().border_color(pal.divider).child(bars).children(over)) // fork: `over`
         .child(
             h_flex()
                 .justify_between()
@@ -431,7 +428,7 @@ fn parts_list(b: &Breakdown, look: &Look) -> AnyElement {
 
 /// The stacked chart with the page's grid, the scale's top in its corner, and an invisible chart on top whose
 /// tooltip names each second's total.
-fn chart(data: Arc<Stacked>, seconds: Option<Arc<Vec<f32>>>, drawing: Drawing, cache: StackCache, look: &Look) -> AnyElement {
+pub fn chart(data: Arc<Stacked>, seconds: Option<Arc<Vec<f32>>>, drawing: Drawing, cache: StackCache, look: &Look) -> AnyElement {
     let pal = &look.palette;
     let (top, span) = (data.max, data.span);
     let totals = seconds.map_or_else(|| data.totals(), |s| s.to_vec());
@@ -450,6 +447,7 @@ fn chart(data: Arc<Stacked>, seconds: Option<Arc<Vec<f32>>>, drawing: Drawing, c
             Some(v) => SharedString::from(format::watts(v)),
             None => SharedString::from(text::NO_VALUE),
         });
+    let hover = crate::fork::perf::tooltip(hover); // fork:
     let grid = v_flex()
         .absolute()
         .inset_0()
@@ -490,9 +488,9 @@ pub fn card(
         (Some((d, s)), true) => (Some(d.clone()), Some(s.clone())),
         _ => (p.minute.clone(), None),
     };
-    let (data, seconds) = p.fork.take().map_or((data, seconds), |(d, s)| (Some(d), Some(s))); // fork:
+    let [over, over_day] = p.fork.take(); // fork:
     let body = match data {
-        Some(d) => div().h(px(height)).child(chart(d, seconds, drawing, p.cache.clone(), look)).into_any_element(),
+        Some(d) => div().relative().h(px(height)).child(chart(d, seconds, drawing, p.cache.clone(), look)).children(over).into_any_element(), // fork: `over`
         None => div()
             .h(px(height))
             .child(match first_data {
@@ -566,7 +564,7 @@ pub fn card(
                         .child(span_block(text::power_last_hour(), &p.hour, look))
                         .child(span_block(text::power_last_day(), &p.day, look)),
                 )
-                .when_some(p.day_chart.clone(), |el, d| el.child(day_chart(d, look)))
+                .when_some(p.day_chart.clone(), |el, d| el.child(day_chart(d, over_day, look)))
                 .child(parts_list(b, look))
                 .child(div().text_xs().text_color(pal.text_tertiary).child(text::how_total()))
             })

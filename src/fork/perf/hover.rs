@@ -28,6 +28,7 @@ use crate::look::Look;
 use crate::look::palette::Palette;
 use crate::motion::springs;
 use crate::perf::PerfState;
+use crate::power::Group;
 use crate::text;
 
 const WIDTH: f32 = 272.;
@@ -42,6 +43,8 @@ pub enum Chart {
     Of(Of),
     /// One processor's, of the grid of them.
     Core(usize),
+    /// The power's last day, a point a minute: not a number where nothing was recorded.
+    Day,
 }
 
 impl Chart {
@@ -49,6 +52,7 @@ impl Chart {
         match self {
             Chart::Of(of) => of,
             Chart::Core(_) => Of::Device(Device::Cpu),
+            Chart::Day => Of::Device(Device::Power),
         }
     }
 }
@@ -130,10 +134,17 @@ fn find(x: f32, w: f32, shift: f32, series: &Series, second: impl Fn(usize) -> O
     Some(Found { x: place(j), value: series.values[n - 1 - j], back })
 }
 
-/// `values`: oldest first.
+/// The time of day at the start of the minute `n` before this one.
+fn minutes_before(now: u32, n: usize) -> u32 {
+    let minute = now / 60 + 24 * 60 - (n % (24 * 60)) as u32;
+    minute % (24 * 60) * 60
+}
+
+/// `values`: oldest first; those that are not numbers were not measured.
 fn summary(values: &[f32]) -> Option<Summary> {
-    let (i, peak) = values.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1))?;
-    let average = (values.iter().map(|v| f64::from(*v)).sum::<f64>() / values.len() as f64) as f32;
+    let known = || values.iter().copied().enumerate().filter(|(_, v)| v.is_finite());
+    let (i, peak) = known().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let average = (known().map(|(_, v)| f64::from(v)).sum::<f64>() / known().count() as f64) as f32;
     Some(Summary { average, peak, peak_back: values.len() - 1 - i })
 }
 
@@ -157,12 +168,16 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let (w, h) = (f32::from(p.bounds.size.width), f32::from(p.bounds.size.height));
     let x = f32::from(p.at.x - p.bounds.origin.x);
     let step = w / (on.series.span.max(2) - 1) as f32;
-    let mut shift = s.drawing.slide.clamp(0., 1.) * step;
+    // the day's columns stand still
+    let mut shift = if on.chart == Chart::Day { 0. } else { s.drawing.slide.clamp(0., 1.) * step };
     if s.drawing.snap {
         shift = shift.round();
     }
     let behind = data.behind();
-    let found = find(x, w, shift, on.series, |back| on.history.and_then(|h| at(h, back + behind)));
+    let power = on.chart.of() == Of::Device(Device::Power);
+    // a thinned point of the power is the mean of its seconds, not one of them
+    let second = |back: usize| on.history.filter(|_| !power).and_then(|h| at(h, back + behind));
+    let found = find(x, w, shift, on.series, second).filter(|f| f.value.is_finite());
 
     let line = |x: f32| {
         let color = pal.text.opacity(if here { 0.55 } else { 0.3 });
@@ -195,7 +210,11 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
 
     let shown = data.stage.go(Key::Hover, 1., 0., springs::SNAPPY).clamp(0., 1.);
     let body = match found {
-        Some(f) => details(&on, f, s, look),
+        Some(f) => {
+            // the figure of the second named
+            let exact = on.history.filter(|_| power).and_then(|h| at(h, f.back + behind));
+            details(&on, Found { value: exact.unwrap_or(f.value), ..f }, s, look)
+        }
         None => div().text_color(pal.text_secondary).child(text::fork_not_measured()).into_any_element(),
     };
     // at the pointer's right, or its left where the window ends; level with the chart, so that it only moves sideways
@@ -220,7 +239,7 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
 }
 
 /// Opaque: the theme's surfaces let the window's own background through.
-fn ground(pal: &Palette) -> Hsla {
+pub fn ground(pal: &Palette) -> Hsla {
     Hsla { a: 1., ..pal.card_bg }
 }
 
@@ -277,11 +296,23 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
     let past: &Past = &data.past;
     let back = f.back + behind;
     let total = s.snap.map_or(0, |snap| snap.mem_total);
-    let value = |v: f32| if of == Of::Device(Device::Network) { format::bits(v as u64) } else { format::percent(v) };
+    let value = |v: f32| match of {
+        Of::Device(Device::Network) => format::bits(v as u64),
+        Of::Device(Device::Power) => format::watts(v),
+        _ => format::percent(v),
+    };
+    let day = on.chart == Chart::Day;
+    // the time of day of a point of the chart, `n` before the newest
+    let when = |n: usize| if day { past.time(behind).map(|now| minutes_before(now, n)) } else { past.time(n + behind) };
+    let clock = |t: u32| if day { past::clock(t)[..5].to_string() } else { past::clock(t) };
 
-    let (time, now) = (past.time(back), past.time(behind));
+    let (time, now) = (when(f.back), past.time(behind));
     // by the clock, not by the count: the computer may have slept in between
-    let ago = time.zip(now).map_or(f.back, |(t, now)| ((now + 86_400 - t) % 86_400) as usize);
+    let ago = match time.zip(now) {
+        Some((t, now)) if !day => ((now + 86_400 - t) % 86_400) as usize,
+        _ => f.back,
+    };
+    let ago = if day { format!("−{}", format::span(ago as f32 * 60.)) } else { text::seconds_ago(ago) };
     let head = h_flex()
         .justify_between()
         .items_start()
@@ -296,12 +327,15 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
             v_flex()
                 .flex_none()
                 .items_end()
-                .child(div().text_color(pal.text_secondary).child(text::seconds_ago(ago)))
-                .children(time.map(|t| div().text_sm().line_height(px(30.)).child(past::clock(t)))),
+                .child(div().text_color(pal.text_secondary).child(ago))
+                .children(time.map(|t| div().text_sm().line_height(px(30.)).child(clock(t)))),
         );
 
     let summary = data.hover.summary.get(data.shown, (on.chart, on.series.span), |_| {
-        on.history.and_then(|h| summary(&newest(h, on.series.span, behind)))
+        match on.history {
+            Some(h) => summary(&newest(h, on.series.span, behind)),
+            None => summary(&on.series.values),
+        }
     });
     let scale = summary.map(|sum| {
         let share = |v: f32| relative(if on.series.max > 0. { (v / on.series.max).clamp(0., 1.) } else { 0. });
@@ -315,7 +349,7 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
                 .child(div().text_color(pal.text_secondary).child(label))
                 .child(figure)
         };
-        let peak_time = past.time(sum.peak_back + behind).map(past::clock);
+        let peak_time = when(sum.peak_back).map(clock);
         v_flex()
             .gap_1p5()
             .child(
@@ -378,6 +412,12 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
                 rows.push(row(la.into(), Some(f64::from(a) / most), figure(a)));
                 rows.push(row(lb.into(), Some(f64::from(b) / most), figure(b)));
             }
+        }
+        // of the day only the total is kept by the minute
+        Of::Device(Device::Power) if !day => {
+            let parts = Group::ALL.iter().filter_map(|g| Some((g.label(), at(&s.power.groups[g.index()], back)?)));
+            let most = f64::from(f.value).max(0.001);
+            rows.extend(parts.map(|(name, w)| row(name.into(), Some(f64::from(w) / most), format::watts(w))));
         }
         Of::Card(luid) => {
             if let Some((own, shared)) = past.pair(of, back) {
@@ -474,7 +514,7 @@ fn bars(on: &Subject, back: usize, s: &PerfState, pal: &Palette) -> Option<AnyEl
 
 #[cfg(test)]
 mod tests {
-    use super::{Found, Summary, find, summary};
+    use super::{Found, Summary, find, minutes_before, summary};
     use crate::chart::sparkline::Series;
     use crate::history::{POINTS, RETAINED};
     use crate::perf::decimated;
@@ -524,5 +564,14 @@ mod tests {
     fn the_average_and_the_newest_peak() {
         assert_eq!(summary(&[10., 40., 40., 30.]), Some(Summary { average: 30., peak: 40., peak_back: 1 }));
         assert_eq!(summary(&[]), None);
+        assert_eq!(summary(&[f32::NAN, 10., f32::NAN]), Some(Summary { average: 10., peak: 10., peak_back: 1 }));
+        assert_eq!(summary(&[f32::NAN]), None);
+    }
+
+    #[test]
+    fn a_minute_of_yesterday_has_its_time() {
+        assert_eq!(minutes_before(10 * 60 + 30, 0), 10 * 60);
+        assert_eq!(minutes_before(10 * 60 + 30, 11), 86_400 - 60);
+        assert_eq!(minutes_before(43_200, 1439), 43_260);
     }
 }
