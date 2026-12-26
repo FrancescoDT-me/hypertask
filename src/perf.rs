@@ -437,6 +437,7 @@ pub(crate) fn chart(
             Some(v) => SharedString::from(fmt(v)),
             None => SharedString::from(text::NO_VALUE),
         });
+    let hover = crate::fork::perf::tooltip(hover); // fork:
     let grid = v_flex()
         .absolute()
         .inset_0()
