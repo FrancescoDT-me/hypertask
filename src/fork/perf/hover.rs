@@ -45,6 +45,8 @@ pub enum Chart {
     Core(usize),
     /// The two lines of a disk or of the network.
     Pair(Device),
+    /// One kind of engine of a graphics card.
+    Engine(Of, usize),
     /// The power's last day, a point a minute: not a number where nothing was recorded.
     Day,
 }
@@ -52,7 +54,7 @@ pub enum Chart {
 impl Chart {
     fn of(self) -> Of {
         match self {
-            Chart::Of(of) => of,
+            Chart::Of(of) | Chart::Engine(of, _) => of,
             Chart::Pair(device) => Of::Device(device),
             Chart::Core(_) => Of::Device(Device::Cpu),
             Chart::Day => Of::Device(Device::Power),

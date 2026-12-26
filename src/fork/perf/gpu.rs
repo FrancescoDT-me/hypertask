@@ -24,7 +24,7 @@ use windows::Win32::Graphics::DXCore::{
 use windows::core::Interface as _;
 
 use super::hover::{Chart, Subject};
-use super::{Extra, Of, PerSample, WIDE_POINTS, list, luid_in, newest, over, tooltip};
+use super::{Extra, Of, PerSample, WIDE_POINTS, engines, list, luid_in, newest, over, tooltip};
 use crate::app::{Device, TaskManager, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::fork::config::{Flag, active};
@@ -382,6 +382,8 @@ fn card(i: usize, v: &View, open: bool, s: &PerfState, look: &Look, cx: &mut Con
                 ),
         )
         .child(div().h(px(if open { 200. } else { 120. })).child(chart(i, v, s, look)))
+        // gpu engines
+        .children(open.then(|| engines::under(Of::Card(a.luid), &label(i, a), RETAINED, s, look)).flatten())
         .children(programs)
         .children(details.map(|(live, fixed)| {
             h_flex().flex_wrap().gap_x_6().gap_y_1().text_sm().text_color(pal.text_secondary).children(live.into_iter().chain(fixed))

@@ -38,6 +38,8 @@ const BUILT: &[Flag] = &[
     Flag::ReadWriteSplit,
     // kernel time
     Flag::KernelTime,
+    // gpu engines
+    Flag::GpuEngines,
     // details under the pointer
     Flag::HoverCards,
     // task manager layout

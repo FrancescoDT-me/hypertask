@@ -42,6 +42,8 @@ mod power;
 mod pairs;
 // kernel time
 mod kernel;
+// gpu engines
+mod engines;
 // details under the pointer
 mod hover;
 // details under the pointer
@@ -62,6 +64,8 @@ pub struct Sample {
     gpus: Option<Vec<gpu::Load>>,
     // heaviest programs
     gpu_programs: Option<Vec<top::GpuUse>>,
+    // gpu engines
+    engines: Option<Vec<engines::Loads>>,
     // kernel time
     kernel: Option<Vec<f32>>,
 }
@@ -76,6 +80,8 @@ pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
         gpus: engines.filter(|_| active(Flag::GpuSplit)).map(gpu::loads),
         // heaviest programs
         gpu_programs: engines.filter(|_| active(Flag::TopPrograms) || active(Flag::HoverCards)).map(top::gpu_uses),
+        // gpu engines
+        engines: engines.filter(|_| active(Flag::GpuEngines)).map(engines::loads),
         // kernel time
         kernel: kernel::sample(active(Flag::KernelTime)),
     }
@@ -114,6 +120,8 @@ pub struct Data {
     pairs: pairs::Pairs,
     // kernel time
     kernel: kernel::Kernel,
+    // gpu engines
+    engines: engines::Engines,
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
@@ -139,6 +147,8 @@ impl Data {
         self.pairs.push(active(Flag::ReadWriteSplit), snap);
         // kernel time
         self.kernel.push(active(Flag::KernelTime), snap);
+        // gpu engines
+        self.engines.push(active(Flag::GpuEngines), snap);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
@@ -394,6 +404,12 @@ pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<A
 pub fn body(original: AnyElement, device: Device, open: bool, s: &PerfState, look: &Look) -> AnyElement {
     let span = if open { RETAINED } else { POINTS };
     let chart = chart_body(original, device, span, None, open && has_list(), s, look);
+    // gpu engines
+    let engines = (open && device == Device::Gpu).then(|| engines::under(Of::Device(device), &device_label(device, s.snap), span, s, look));
+    let chart = match engines.flatten() {
+        Some(engines) => v_flex().gap_2().child(chart).child(engines).into_any_element(),
+        None => chart,
+    };
     let body = match open.then(|| list(Of::Device(device), s, look)).flatten() {
         Some(list) => v_flex().gap_3().child(chart).child(list).into_any_element(),
         None => chart,

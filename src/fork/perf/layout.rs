@@ -19,7 +19,7 @@ use gpui_kit::*;
 
 use super::facts::{self, Facts};
 use super::stage::Key;
-use super::{Extra, Flag, Of, active, chart_body, drawn, extras, has_list, list, power};
+use super::{Extra, Flag, Of, active, chart_body, drawn, engines, extras, has_list, list, power};
 use crate::app::{Device, TaskManager, device_color, device_label, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::empty;
@@ -321,6 +321,8 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
                 ),
         )
         .child(div().opacity(turned.clamp(0., 1.)).child(body))
+        // gpu engines
+        .when(device == Device::Gpu, |el| el.children(engines::under(item.of, &item.label, span, s, look)))
         .when(power, |el| el.children(power::under(s, look)))
         .when(!power, |el| {
             el.child(facts::view(&facts, &s.histories.fork.layout.width, pal)).children(list(item.of, s, look))
