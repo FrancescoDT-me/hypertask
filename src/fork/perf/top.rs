@@ -17,6 +17,7 @@ use crate::app::{Device, device_color};
 use crate::fork::ui;
 use crate::format;
 use crate::look::Look;
+use crate::look::palette::Palette;
 use crate::motion::springs;
 use crate::perf::PerfState;
 use crate::procs::anim::REORDER;
@@ -26,7 +27,7 @@ use crate::text;
 /// How many programs are listed before "Show all".
 const LISTED: usize = 8;
 /// A row's height.
-const ROW: f32 = 26.;
+pub const ROW: f32 = 26.;
 /// How many rows a row slides at most.
 const FAR: f32 = 3.;
 
@@ -59,16 +60,16 @@ pub fn gpu_uses(engines: &[(String, f64)]) -> Vec<GpuUse> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Column {
+pub enum Column {
     Name,
     Use,
 }
 
 /// Names go from A, uses from the largest, unless `turned`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Sort {
-    by: Column,
-    turned: bool,
+pub struct Sort {
+    pub by: Column,
+    pub turned: bool,
 }
 
 impl Default for Sort {
@@ -193,8 +194,32 @@ fn build(of: Of, sort: Sort, all: bool, snap: &Snapshot) -> View {
 /// Where a row `away` rows from its place is drawn, in rows from it, and how much of it shows. A row that trades places
 /// with a neighbour slides there whole; one from the other end of a long list (another order was chosen) would leave the
 /// list empty on its way, so it fades in over the last few rows instead.
-fn slide(away: f32) -> (f32, f32) {
+pub fn slide(away: f32) -> (f32, f32) {
     (away.clamp(-FAR, FAR), 1.0 - ((away.abs() - FAR) / FAR).clamp(0.0, 1.0))
+}
+
+/// A column's heading: a click sorts by it, a second one turns the order around.
+pub fn heading(state: &Rc<Cell<Sort>>, by: Column, label: &'static str, pal: &Palette) -> Stateful<Div> {
+    let (state, sort) = (state.clone(), state.get());
+    let on = sort.by == by;
+    let arrow = if sort.ascending() { "icons/chevron-up.svg" } else { "icons/chevron-down.svg" };
+    h_flex()
+        .id(("fork-top-heading", by as usize))
+        .gap_1()
+        .items_center()
+        .px_1()
+        .rounded(px(4.))
+        .cursor_pointer()
+        .hover(|el| el.bg(pal.hover))
+        .text_color(if on { pal.text } else { pal.text_secondary })
+        .child(label)
+        // the place of the arrow is kept, so the headings don't move when the order changes
+        .child(div().size(px(12.)).when(on, |el| el.child(ui::icon(arrow, 12., pal.text))))
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            state.set(sort.clicked(by));
+            window.refresh();
+        })
 }
 
 pub fn list(of: Of, s: &PerfState, look: &Look) -> Option<AnyElement> {
@@ -219,28 +244,7 @@ pub fn list(of: Of, s: &PerfState, look: &Look) -> Option<AnyElement> {
         return Some(v_flex().gap_1().child(title).child(why).into_any_element());
     }
 
-    let heading = |by: Column, label: &'static str| {
-        let state = data.top.sort.clone();
-        let on = sort.by == by;
-        let arrow = if sort.ascending() { "icons/chevron-up.svg" } else { "icons/chevron-down.svg" };
-        h_flex()
-            .id(("fork-top-heading", by as usize))
-            .gap_1()
-            .items_center()
-            .px_1()
-            .rounded(px(4.))
-            .cursor_pointer()
-            .hover(|el| el.bg(pal.hover))
-            .text_color(if on { pal.text } else { pal.text_secondary })
-            .child(label)
-            // the place of the arrow is kept, so the headings don't move when the order changes
-            .child(div().size(px(12.)).when(on, |el| el.child(ui::icon(arrow, 12., pal.text))))
-            .on_click(move |_, window, cx| {
-                cx.stop_propagation();
-                state.set(sort.clicked(by));
-                window.refresh();
-            })
-    };
+    let heading = |by: Column, label: &'static str| heading(&data.top.sort, by, label, pal);
     let use_label = match device {
         Device::Cpu => text::col_cpu(),
         Device::Memory => text::col_memory(),

@@ -36,6 +36,8 @@ mod top;
 mod layout;
 // task manager layout
 mod facts;
+// the machine's power, for all of them
+mod power;
 // details under the pointer
 mod hover;
 // details under the pointer
@@ -97,6 +99,7 @@ pub struct Data {
     top: top::Top,
     // task manager layout
     layout: layout::Layout,
+    power: power::Power,
     /// The chosen device's chart over a longer time than the minute.
     window: PerSample<(Device, usize), Option<Drawn>>,
     // details under the pointer
@@ -191,7 +194,7 @@ fn history(device: Device, h: &Histories) -> Option<&History> {
         Device::Disk(n) => h.disks.get(&n),
         Device::Network => Some(&h.net),
         Device::Gpu => Some(&h.gpu),
-        // the original's Power panel keeps its own
+        // the original's Power panel keeps its own: `power`
         Device::Power => None,
     }
 }
@@ -339,6 +342,10 @@ fn can_pick() -> bool {
 pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     // the skeleton's sheen is there exactly when animations are on
     s.histories.fork.stage.begin(s.sheen.is_some(), std::time::Instant::now());
+    // the machine's power: its card is the original's in the grid
+    if !active(Flag::TaskManagerLayout) {
+        power::over_card(s, look);
+    }
     let all: Vec<Vec<AnyElement>> = vec![
         // separate graphics cards
         if gpu::split(s.histories) && !active(Flag::TaskManagerLayout) { gpu::cards(s, look, cx) } else { Vec::new() },

@@ -34,6 +34,8 @@ pub enum Key {
     Hover,
     /// The memory chart's share moving to another place, counted.
     Share(u64),
+    /// The name of a band of the power's chart, in pixels.
+    Band(usize),
     /// A part of the memory's bar.
     Part(usize),
     /// How many rows of the list show.

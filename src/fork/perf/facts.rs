@@ -44,6 +44,27 @@ fn live_span(live: usize, cols: usize) -> usize {
     cols.checked_div(live).unwrap_or(1).max(1)
 }
 
+/// A live figure.
+pub fn tile(label: &str, value: &str, pal: &Palette) -> Div {
+    v_flex()
+        .min_w_0()
+        .px_3()
+        .py_1p5()
+        .rounded_lg()
+        .bg(pal.tile_bg)
+        .border_1()
+        .border_color(pal.border)
+        .child(div().text_xs().text_color(pal.text_secondary).truncate().child(label.to_string()))
+        .child(
+            div()
+                .text_base()
+                .text_color(pal.text)
+                .font_features(text::tabular_digits())
+                .truncate()
+                .child(value.to_string()),
+        )
+}
+
 /// `width` is the page's own, measured in every frame for the next one.
 pub fn view(facts: &Facts, width: &Rc<Cell<f32>>, pal: &Palette) -> AnyElement {
     let cols = columns(facts.live.len(), width.get());
@@ -52,24 +73,7 @@ pub fn view(facts: &Facts, width: &Rc<Cell<f32>>, pal: &Palette) -> AnyElement {
     let live = (!facts.live.is_empty()).then(|| {
         grid().gap_y_2().children(facts.live.iter().map(|line| {
             let (label, value) = split(line);
-            v_flex()
-                .col_span(span as u16)
-                .min_w_0()
-                .px_3()
-                .py_1p5()
-                .rounded_lg()
-                .bg(pal.tile_bg)
-                .border_1()
-                .border_color(pal.border)
-                .child(div().text_xs().text_color(pal.text_secondary).truncate().child(label.to_string()))
-                .child(
-                    div()
-                        .text_base()
-                        .text_color(pal.text)
-                        .font_features(text::tabular_digits())
-                        .truncate()
-                        .child(value.to_string()),
-                )
+            tile(label, value, pal).col_span(span as u16)
         }))
     });
     let fixed = (!facts.fixed.is_empty()).then(|| {
