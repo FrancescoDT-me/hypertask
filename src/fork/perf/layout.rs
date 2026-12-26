@@ -6,7 +6,8 @@
 //! longer is the layout's own: the hour, or with "Time window" also 5 or 30 minutes, kept from one device to the next.
 //! Opening a device from the Now strip chooses it.
 //!
-//! The machine's power is the last row. Its panel is the original's card, which knows the minute and the hour only.
+//! The machine's power is the last row. Its panel is the original's card, which draws the minute and the
+//! hour by itself; for 5 and 30 minutes it is handed the chart.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -19,19 +20,23 @@ use gpui_kit::*;
 
 use super::facts::{self, Facts};
 use super::stage::Key;
-use super::{Extra, Flag, Of, PerSample, active, chart_body, drawn, extras, has_list, list};
+use super::{Extra, Flag, Of, PerSample, WIDE_POINTS, active, chart_body, drawn, extras, has_list, list, newest};
 use crate::app::{Device, TaskManager, device_color, device_label, devices};
+use crate::chart::stacked::{self, Stacked};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::empty;
 use crate::format;
-use crate::history::{POINTS, RETAINED};
+use crate::history::{POINTS, RETAINED, nice_ceiling};
 use crate::look::Look;
 use crate::motion::springs;
 use crate::perf::{CONTEXT, Collapse, PerfState, chart, details, hardware_details, subtitle};
+use crate::power::view::PowerChart;
 use crate::text;
 
 const LIST_WIDTH: f32 = 216.;
 const CHART_HEIGHT: f32 = 240.;
+/// The least the power's scale goes up to, watts, as in the original's card.
+const POWER_FLOOR: f64 = 50.;
 
 #[derive(Clone, Default)]
 pub struct Layout {
@@ -42,6 +47,8 @@ pub struct Layout {
     caches: Rc<RefCell<HashMap<u64, PathCache>>>,
     /// The machine's watts in the last minute, for its row.
     power: PerSample<(), Option<Arc<Series>>>,
+    /// The power's chart over the span chosen, where that is not the card's own hour.
+    power_window: PerSample<usize, Option<PowerChart>>,
     /// How wide the chosen device's part is, as of the last frame.
     width: Rc<Cell<f32>>,
 }
@@ -240,6 +247,9 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     let span = if open { layout.long_span() } else { POINTS };
     let color = device_color(device, &look.metrics);
     let power = device == Device::Power;
+    if power && open && span != RETAINED {
+        s.power.fork.replace(power_chart(span, s));
+    }
     let (name, facts, body) = match &item.extra {
         // the original's own card: its name, its figures and its components are in it
         None if power => {
@@ -278,21 +288,19 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
     };
     let mut spans = vec![(text::fork_one_minute(), POINTS)];
     // time window
-    if active(Flag::TimeWindow) && !power {
+    if active(Flag::TimeWindow) {
         spans.extend([(text::fork_five_minutes(), 5 * 60), (text::fork_thirty_minutes(), 30 * 60)]);
     }
     spans.push((text::fork_one_hour(), RETAINED));
     let buttons = spans.into_iter().map(|(label, seconds)| {
         let long = layout.long.clone();
-        let on = if power { open == (seconds != POINTS) } else { seconds == span };
+        let on = seconds == span;
         button(label, on).when(!on, |el| {
             el.on_click(cx.listener(move |this, _, window, cx| {
                 if seconds == POINTS {
                     return this.collapse_panel(cx);
                 }
-                if !power {
-                    long.set(Some(seconds));
-                }
+                long.set(Some(seconds));
                 if open {
                     cx.notify();
                 } else {
@@ -345,6 +353,20 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
             el.child(facts::view(&facts, &s.histories.fork.layout.width, pal)).children(list(item.of, s, look))
         })
         .into_any_element()
+}
+
+/// The power over the last `span` seconds, as the original's card draws its hour; `None` before the first figure.
+fn power_chart(span: usize, s: &PerfState) -> Option<PowerChart> {
+    let data = &s.histories.fork;
+    let chart = data.layout.power_window.get(data.shown, span, |_| {
+        let totals = newest(&s.power.totals, span, data.behind());
+        let peak = totals.iter().copied().reduce(f32::max)?;
+        let bands: Vec<Vec<f32>> = s.power.groups.iter().map(|h| newest(h, span, data.behind())).collect();
+        let (bands, bucket) = stacked::decimated(&bands, WIDE_POINTS);
+        let max = nice_ceiling(peak.into(), POWER_FLOOR) as f32;
+        Some((Arc::new(Stacked { bands, max, span, bucket }), Arc::new(totals)))
+    });
+    (*chart).clone()
 }
 
 /// The device's chart as the original draws it, or its word that there is nothing to draw.

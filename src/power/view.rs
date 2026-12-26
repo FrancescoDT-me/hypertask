@@ -33,13 +33,17 @@ const FLOOR_W: f64 = 50.0;
 /// An opened panel's hour is thinned to about the chart's width.
 const HOUR_WIDTH_PX: usize = 1400;
 
+/// fork: a span's chart and every second's total behind it.
+pub type PowerChart = (Arc<Stacked>, Arc<Vec<f32>>);
+
 /// The Power panel's state, kept by the window and fed once per sample.
 #[derive(Default)]
 pub struct PowerPanel {
     pub now: Option<Breakdown>,
     /// Each group's watts, a point a sample, the last hour; and the totals.
-    groups: [History; 5],
-    totals: History,
+    pub groups: [History; 5], // fork: `pub`
+    pub totals: History, // fork: `pub`
+    pub fork: std::cell::RefCell<Option<PowerChart>>, // fork: drawn in this frame in place of the hour
     pub log: PowerLog,
     pub hour: Stats,
     pub day: Stats,
@@ -486,6 +490,7 @@ pub fn card(
         (Some((d, s)), true) => (Some(d.clone()), Some(s.clone())),
         _ => (p.minute.clone(), None),
     };
+    let (data, seconds) = p.fork.take().map_or((data, seconds), |(d, s)| (Some(d), Some(s))); // fork:
     let body = match data {
         Some(d) => div().h(px(height)).child(chart(d, seconds, drawing, p.cache.clone(), look)).into_any_element(),
         None => div()
