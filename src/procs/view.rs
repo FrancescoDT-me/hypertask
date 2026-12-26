@@ -216,6 +216,9 @@ impl ProcessesView {
                     let in_set = d.selection.is_multi() && d.rows.get(*ix).is_some_and(|r| d.selection.contains(&r.key));
                     if !in_set && t.selected_row() != Some(*ix) {
                         t.set_selected_row(*ix, cx);
+                        // selecting a row forgets which one was right-clicked, and the menu, built after this, is
+                        // empty without it: the first right click only selected the row
+                        t.set_right_clicked_row(Some(*ix), cx);
                     }
                 }),
                 TableEvent::DoubleClickedRow(ix) => table.update(cx, |t, cx| {
