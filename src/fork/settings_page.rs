@@ -34,6 +34,8 @@ const BUILT: &[Flag] = &[
     Flag::TopPrograms,
     // time window
     Flag::TimeWindow,
+    // details under the pointer
+    Flag::HoverCards,
     // task manager layout
     Flag::TaskManagerLayout,
 ];
@@ -555,6 +557,7 @@ fn words(flag: Flag) -> (&'static str, &'static str) {
         Flag::MemoryComposition => (text::fork_memory_composition(), text::fork_memory_composition_desc()),
         Flag::ReadWriteSplit => (text::fork_read_write_split(), text::fork_read_write_split_desc()),
         Flag::TimeWindow => (text::fork_time_window(), text::fork_time_window_desc()),
+        Flag::HoverCards => (text::fork_hover_cards(), text::fork_hover_cards_desc()),
         Flag::TopPrograms => (text::fork_top_programs(), text::fork_top_programs_desc()),
         Flag::Thresholds => (text::fork_thresholds(), text::fork_thresholds_desc()),
         Flag::TaskManagerLayout => (text::fork_task_manager_layout(), text::fork_task_manager_layout_desc()),

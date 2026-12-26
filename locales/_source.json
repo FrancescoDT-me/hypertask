@@ -210,6 +210,48 @@
   "en": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h"
  },
  {
+  "id": "b500db11",
+  "key": "Details under the pointer",
+  "tr": "Details under the pointer",
+  "en": "Details under the pointer"
+ },
+ {
+  "id": "f48838be",
+  "key": "On every chart, a card for the moment under the pointer: its time, the average and the peak, and the programs that used the device the most",
+  "tr": "On every chart, a card for the moment under the pointer: its time, the average and the peak, and the programs that used the device the most",
+  "en": "On every chart, a card for the moment under the pointer: its time, the average and the peak, and the programs that used the device the most"
+ },
+ {
+  "id": "48078dc8",
+  "key": "Average",
+  "tr": "Average",
+  "en": "Average"
+ },
+ {
+  "id": "1dff3232",
+  "key": "Peak",
+  "tr": "Peak",
+  "en": "Peak"
+ },
+ {
+  "id": "c8bd4489",
+  "key": "HyperTask was not measuring yet",
+  "tr": "HyperTask was not measuring yet",
+  "en": "HyperTask was not measuring yet"
+ },
+ {
+  "id": "94df7ea1",
+  "key": "All processors",
+  "tr": "All processors",
+  "en": "All processors"
+ },
+ {
+  "id": "544beb33",
+  "key": "Processor {n}",
+  "tr": "Processor {n}",
+  "en": "Processor {n}"
+ },
+ {
   "id": "7d7d05bd",
   "key": "Heaviest programs",
   "tr": "Heaviest programs",

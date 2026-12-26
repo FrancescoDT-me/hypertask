@@ -33,9 +33,9 @@ const FAR: f32 = 3.;
 /// How much of one graphics card a process uses: its busiest engine there, 0..=100.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GpuUse {
-    luid: u64,
-    pid: u32,
-    percent: f32,
+    pub luid: u64,
+    pub pid: u32,
+    pub percent: f32,
 }
 
 /// From the "GPU Engine" counter's instances: `pid_<pid>_luid_..`. The original's figure per process is the busiest
@@ -111,7 +111,7 @@ struct View {
 }
 
 /// What a process uses of the device, in the unit `figure` writes; `None` where Windows does not say.
-fn used(p: &ProcInfo, of: Of) -> Option<f64> {
+pub fn used(p: &ProcInfo, of: Of) -> Option<f64> {
     match of {
         Of::Device(Device::Cpu) => Some(f64::from(p.cpu)),
         Of::Device(Device::Memory) => Some(p.memory as f64),
@@ -123,7 +123,7 @@ fn used(p: &ProcInfo, of: Of) -> Option<f64> {
     }
 }
 
-fn figure(of: Of, v: f64) -> String {
+pub fn figure(of: Of, v: f64) -> String {
     match of {
         Of::Device(Device::Memory) => format::bytes(v as u64),
         Of::Device(Device::Disk(_)) => format::rate(v as u64),

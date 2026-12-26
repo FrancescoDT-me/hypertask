@@ -10,7 +10,7 @@ use std::sync::Arc;
 use gpui_kit::component::v_flex;
 use gpui_kit::*;
 
-use crate::app::{Device, TaskManager};
+use crate::app::{Device, TaskManager, device_color, device_label};
 use crate::chart::sparkline::Series;
 use crate::fork::config::{Flag, active};
 use crate::history::{Histories, History, NET_FLOOR, POINTS, RETAINED, nice_ceiling};
@@ -36,6 +36,10 @@ mod top;
 mod layout;
 // task manager layout
 mod facts;
+// details under the pointer
+mod hover;
+// details under the pointer
+mod past;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -63,7 +67,7 @@ pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
         // separate graphics cards
         gpus: engines.filter(|_| active(Flag::GpuSplit)).map(gpu::loads),
         // heaviest programs
-        gpu_programs: engines.filter(|_| active(Flag::TopPrograms)).map(top::gpu_uses),
+        gpu_programs: engines.filter(|_| active(Flag::TopPrograms) || active(Flag::HoverCards)).map(top::gpu_uses),
     }
 }
 
@@ -95,6 +99,9 @@ pub struct Data {
     layout: layout::Layout,
     /// The chosen device's chart over a longer time than the minute.
     window: PerSample<(Device, usize), Option<Drawn>>,
+    // details under the pointer
+    hover: hover::Hover,
+    past: past::Past,
 }
 
 impl std::fmt::Debug for Data {
@@ -107,6 +114,8 @@ impl Data {
     /// Every snapshot, also while the pages are paused: the histories have no hole.
     pub fn push(&mut self, snap: &Snapshot) {
         self.pushed += 1;
+        // details under the pointer
+        self.past.push(active(Flag::HoverCards), snap);
         // memory by program
         self.programs.push(active(Flag::MemoryByProgram), snap);
         // separate graphics cards
@@ -204,6 +213,26 @@ fn drawn(device: Device, span: usize, s: &PerfState) -> Option<Drawn> {
         Some((Arc::new(Series { values, max, span, bucket }), Some(Arc::new(seconds))))
     });
     (*drawn).clone()
+}
+
+// details under the pointer
+/// The original's tooltip of a chart, or nothing where the card takes its place.
+pub fn tooltip(original: impl IntoElement) -> AnyElement {
+    if active(Flag::HoverCards) { Empty.into_any_element() } else { original.into_any_element() }
+}
+
+// details under the pointer
+/// The line, the dot and the card over a device's own chart.
+fn pointed(device: Device, span: usize, s: &PerfState, look: &Look) -> Option<AnyElement> {
+    let (series, _) = drawn(device, span, s)?;
+    let on = hover::Subject {
+        chart: hover::Chart::Of(Of::Device(device)),
+        title: device_label(device, s.snap),
+        series: &series,
+        history: history(device, s.histories),
+        color: device_color(device, &look.metrics),
+    };
+    hover::over(on, s, look)
 }
 
 /// A program of the machine: every process of the same name, in lower case.
@@ -350,12 +379,16 @@ fn chart_body(
             cores::body(original, span, height.unwrap_or(if hour { 200. } else { memory_height.get().max(120.) }), s, look)
         }
         Device::Memory => {
+            // details under the pointer: over the program's share too
+            let over = pointed(device, span, s, look);
             let mut chart = original;
             let mut taller = false;
             // memory by program
             if active(Flag::MemoryByProgram) {
-                chart = programs::body(chart, span, listed, s, look);
+                chart = programs::body(chart, over, span, listed, s, look);
                 taller = true;
+            } else {
+                chart = under(chart, over);
             }
             // memory composition
             if active(Flag::MemoryComposition) {
@@ -371,7 +404,16 @@ fn chart_body(
             }
             measured(chart, memory_height.clone())
         }
-        _ => original,
+        _ => under(original, pointed(device, span, s, look)),
+    }
+}
+
+// details under the pointer
+/// `chart` with what lies `over` it.
+fn under(chart: AnyElement, over: Option<AnyElement>) -> AnyElement {
+    match over {
+        Some(over) => div().relative().child(chart).child(over).into_any_element(),
+        None => chart,
     }
 }
 

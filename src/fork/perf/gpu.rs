@@ -23,7 +23,8 @@ use windows::Win32::Graphics::DXCore::{
 };
 use windows::core::Interface as _;
 
-use super::{Extra, Of, PerSample, WIDE_POINTS, list, luid_in, newest};
+use super::hover::{self, Chart};
+use super::{Extra, Of, PerSample, WIDE_POINTS, list, luid_in, newest, tooltip};
 use crate::app::{Device, TaskManager, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::fork::config::{Flag, active};
@@ -267,6 +268,12 @@ fn label(i: usize, a: &Adapter) -> String {
     format!("{} {i} \u{b7} {kind}", text::card_gpu())
 }
 
+/// How much memory of its own the card has, and how much of the machine's it may use, bytes.
+pub fn memory_of(luid: u64, histories: &Histories) -> Option<(u64, u64)> {
+    let adapters = histories.fork.gpu.adapters();
+    adapters.iter().find(|a| a.luid == luid).map(|a| (a.dedicated, a.shared))
+}
+
 /// The adapter's memory in use, bytes: its own, and what it uses of the machine's.
 fn memory(luid: u64, snap: &Snapshot) -> (u64, u64) {
     let mine = snap.devices.gpu_memory.iter().filter(|m| luid_in(&m.adapter) == Some(luid));
@@ -410,6 +417,17 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
     let grid = v_flex().absolute().inset_0().border_1().border_color(pal.divider).children(
         (0..4).map(|i| div().flex_1().when(i > 0, |el| el.border_t_1().border_color(pal.divider.opacity(0.5)))),
     );
+    let hover = tooltip(hover);
+    // details under the pointer
+    let luid = v.adapter.luid;
+    let on = hover::Subject {
+        chart: Chart::Of(Of::Card(luid)),
+        title: label(i, &v.adapter),
+        series: &series,
+        history: s.histories.fork.gpu.cards.get(&luid).map(|c| &c.load),
+        color: look.metrics.gpu,
+    };
+    let over = hover::over(on, s, look);
     let line = sparkline(series, look.metrics.gpu, s.drawing.clone(), v.panel_cache.clone(), Shape::PANEL);
     div()
         .relative()
@@ -420,6 +438,7 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
             div().absolute().top_1().left_1p5().text_xs().text_color(pal.text_tertiary).child(whole(&format::percent(top))),
         )
         .child(div().absolute().inset_0().child(hover))
+        .children(over)
         .into_any_element()
 }
 
