@@ -400,7 +400,7 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
         && let Some((label, bytes)) = data.programs.marked(back)
         && heaviest.iter().all(|u| u.name != label)
     {
-        rows.push(row(label, (total > 0).then(|| bytes as f64 / total as f64), format::bytes(bytes)));
+        rows.push(row(label, (total > 0).then_some(bytes as f64 / total as f64), format::bytes(bytes)));
     }
     let most = heaviest.first().map_or(1., |u| u.used).max(f64::MIN_POSITIVE);
     let programs = (!heaviest.is_empty()).then(|| {
