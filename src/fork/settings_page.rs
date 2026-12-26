@@ -50,6 +50,8 @@ const START_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 pub struct SettingsView {
     config: ForkConfig,
     palette: Palette,
+    /// Animations are on, as the window last said.
+    pub motion: bool,
     /// The "Advanced performance" card is open, showing its children.
     perf_open: bool,
     /// A write is on its way, and another change came while it was.
@@ -85,7 +87,7 @@ impl SettingsView {
             }
         })
         .detach();
-        Self { config: config::current(), palette: Palette::dark(None), perf_open: false, saving: false, dirty: false,
+        Self { config: config::current(), palette: Palette::dark(None), motion: false, perf_open: false, saving: false, dirty: false,
             promote: (String::new(), Promote::Unknown), promote_asked: false, release: None, install: Install::Idle }
     }
 
@@ -229,8 +231,8 @@ impl SettingsView {
             Promote::Unknown => return None,
             Promote::NotDone | Promote::Error(_) if asked => ("icons/badge-info.svg", text::fork_promote_confirm(tag)),
             Promote::NotDone => ("icons/git-fork.svg", text::fork_promote_offer(tag)),
-            Promote::Working => ("icons/refresh-cw.svg", text::fork_promote_working(tag)),
-            Promote::Building { .. } => ("icons/refresh-cw.svg", text::fork_promote_building().to_string()),
+            Promote::Working => (ui::WAITING, text::fork_promote_working(tag)),
+            Promote::Building { .. } => (ui::WAITING, text::fork_promote_building().to_string()),
             Promote::BuildFailed { .. } => ("icons/badge-alert.svg", text::fork_promote_build_failed().to_string()),
             Promote::Released => ("icons/circle-check.svg", text::fork_promote_released(tag)),
             Promote::Error(e) => ("icons/badge-alert.svg", text::fork_promote_failed(e)),
@@ -262,7 +264,7 @@ impl SettingsView {
                 super::open_url_owned(url.clone())
             }));
         }
-        Some(status_row(&p, icon, line, buttons))
+        Some(status_row(&p, icon, self.motion, line, buttons))
     }
 
     /// The fork's own release, when there is one to install.
@@ -271,14 +273,14 @@ impl SettingsView {
         let version = self.release.as_ref()?.tag.shown();
         let (icon, line) = match &self.install {
             Install::Idle => ("icons/circle-arrow-up.svg", text::fork_install_offer(&version)),
-            Install::Working => ("icons/refresh-cw.svg", text::fork_installing(&version)),
+            Install::Working => (ui::WAITING, text::fork_installing(&version)),
             Install::Failed(e) => ("icons/badge-alert.svg", text::fork_install_failed(&version, e)),
         };
         let view = cx.entity().downgrade();
         let button = ui::button("fork-install", &p, text::fork_install(), true, self.install != Install::Working, move |_, cx| {
             let _ = view.update(cx, |v, cx| v.run_install(cx));
         });
-        let body = ui::card_body(&p, icon, text::fork_this_title().into(), None, Some(line.into()), Some(button));
+        let body = ui::state_body(&p, icon, self.motion, text::fork_this_title().into(), line.into(), button);
         Some(ui::shell(&p).child(body).into_any_element())
     }
 
@@ -392,8 +394,8 @@ impl SettingsView {
         let (icon, line) = match &state {
             Compat::Unknown | Compat::NotRun => return None,
             Compat::NoGh => ("icons/badge-info.svg", text::fork_compat_no_gh().to_string()),
-            Compat::Starting => ("icons/refresh-cw.svg", text::fork_compat_starting().to_string()),
-            Compat::Running { .. } => ("icons/refresh-cw.svg", text::fork_compat_running().to_string()),
+            Compat::Starting => (ui::WAITING, text::fork_compat_starting().to_string()),
+            Compat::Running { .. } => (ui::WAITING, text::fork_compat_running().to_string()),
             Compat::Passed { .. } => ("icons/circle-check.svg", text::fork_compat_passed().to_string()),
             Compat::Conflict { files, .. } => ("icons/badge-alert.svg", text::fork_compat_conflict(tag, files)),
             Compat::Failed { step, line, .. } if line.is_empty() => ("icons/badge-alert.svg", text::fork_compat_failed_step(step)),
@@ -404,7 +406,7 @@ impl SettingsView {
             let url = url.to_string();
             ui::button("fork-compat-open", &p, text::fork_open_run(), false, true, move |_, _| super::open_url_owned(url.clone()))
         });
-        Some(status_row(&p, icon, line, open.into_iter().collect()))
+        Some(status_row(&p, icon, self.motion, line, open.into_iter().collect()))
     }
 
     /// What the last check of the original's releases found, with "Check now" or the release's buttons, and the start
@@ -421,7 +423,7 @@ impl SettingsView {
         let mut promote_row = None;
         let (icon, line, notes, controls): (&'static str, String, Option<String>, Vec<AnyElement>) = match &status {
             Status::NotChecked => ("icons/refresh-cw.svg", text::fork_update_not_checked().into(), None, vec![check]),
-            Status::Checking => ("icons/refresh-cw.svg", text::fork_update_checking().into(), None, vec![check]),
+            Status::Checking => (ui::WAITING, text::fork_update_checking().into(), None, vec![check]),
             Status::UpToDate { newest } => ("icons/circle-check.svg", text::fork_update_up_to_date(newest), None, vec![check]),
             Status::Failed(error) => ("icons/badge-alert.svg", text::fork_update_failed(error), None, vec![check]),
             Status::Available(release) => {
@@ -449,7 +451,7 @@ impl SettingsView {
         };
         let control = h_flex().gap_2().items_center().children(controls).into_any_element();
         ui::shell(&p)
-            .child(ui::card_body(&p, icon, text::fork_original_title().into(), None, Some(line.into()), Some(control)))
+            .child(ui::state_body(&p, icon, self.motion, text::fork_original_title().into(), line.into(), control))
             .when_some(compat_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
             .when_some(promote_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
             .when_some(notes, |c, notes| {
@@ -515,14 +517,14 @@ impl SettingsView {
 }
 
 /// A line inside a card: an icon, a text, buttons at the right.
-fn status_row(p: &Palette, icon: &'static str, line: String, buttons: Vec<AnyElement>) -> AnyElement {
+fn status_row(p: &Palette, icon: &'static str, motion: bool, line: String, buttons: Vec<AnyElement>) -> AnyElement {
     h_flex()
         .pl(px(22.))
         .pr_4()
         .py_2()
         .gap_4()
         .items_center()
-        .child(ui::icon(icon, 16., p.text_secondary).flex_shrink_0())
+        .child(ui::state_icon(icon, 16., p.text_secondary, motion))
         .child(div().flex_1().min_w_0().whitespace_normal().text_sm().child(line))
         .child(h_flex().gap_2().flex_shrink_0().children(buttons))
         .into_any_element()
