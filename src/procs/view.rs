@@ -9,7 +9,6 @@ use std::time::Instant;
 
 use futures::StreamExt as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::DialogContent;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
@@ -924,8 +923,9 @@ impl ProcessesView {
                     let picked = picked.clone();
                     let labels = labels.clone();
                     let tickable = tickable.clone();
-                    move |_, _, _| {
-                        DialogContent::new()
+                    // the content handed over carries the dialog's own side paddings, a new one would have none
+                    move |content, _, _| {
+                        content
                             .gap_1()
                             .children(
                                 tickable
