@@ -49,6 +49,7 @@ pub fn decimated(bands: &[Vec<f32>], width: usize) -> (Vec<Vec<f32>>, usize) {
         .map(|b| {
             let b = &b[b.len() - n..];
             let mut v: Vec<f32> = b.rchunks(bucket).map(|c| c.iter().copied().map(clean).sum::<f32>() / c.len() as f32).collect();
+            crate::fork::perf::gaps::keep(b, bucket, &mut v); // fork:
             v.reverse();
             v
         })
@@ -105,7 +106,8 @@ fn build(data: &Arc<Stacked>, (w, full_h): (f32, f32)) -> Option<Built> {
         }
         let points: Vec<(f32, f32)> =
             running.iter().enumerate().map(|(i, r)| (x(i), bottom - h * (r / data.max).clamp(0.0, 1.0))).collect();
-        let segments = monotone(&points);
+        let mut segments = monotone(&points);
+        crate::fork::perf::gaps::mark(&mut segments, |i| band[i].is_finite()); // fork:
         edges.push((points, segments));
     }
     Some(Built { data: data.clone(), size: (w, full_h), step, edges, bottom })
@@ -131,12 +133,14 @@ fn paint(data: &Arc<Stacked>, colors: &[Hsla], outline: Hsla, drawing: &Drawing,
         let mut b = PathBuilder::fill();
         b.move_to(pt(first));
         for s in segments {
+            if crate::fork::perf::gaps::jump(&mut b, s, Some(built.bottom), pt) { continue; } // fork: seconds not measured
             b.cubic_bezier_to(pt(s[3]), pt(s[1]), pt(s[2]));
         }
         match k.checked_sub(1).map(|j| &built.edges[j]) {
             Some((below, below_segments)) => {
                 b.line_to(pt(*below.last().unwrap_or(&last)));
                 for s in below_segments.iter().rev() {
+                    if crate::fork::perf::gaps::jump(&mut b, &crate::fork::perf::gaps::reversed(s), Some(built.bottom), pt) { continue; } // fork: as above
                     b.cubic_bezier_to(pt(s[0]), pt(s[2]), pt(s[1]));
                 }
             }
@@ -154,6 +158,7 @@ fn paint(data: &Arc<Stacked>, colors: &[Hsla], outline: Hsla, drawing: &Drawing,
         let mut line = PathBuilder::stroke(px(1.0));
         line.move_to(pt(first));
         for s in segments {
+            if crate::fork::perf::gaps::jump(&mut line, s, None, pt) { continue; } // fork: as above
             line.cubic_bezier_to(pt(s[3]), pt(s[1]), pt(s[2]));
         }
         if let Ok(path) = line.build() {
@@ -167,6 +172,7 @@ fn paint(data: &Arc<Stacked>, colors: &[Hsla], outline: Hsla, drawing: &Drawing,
         let mut line = PathBuilder::stroke(px(1.75));
         line.move_to(pt(first));
         for s in segments {
+            if crate::fork::perf::gaps::jump(&mut line, s, None, pt) { continue; } // fork: as above
             line.cubic_bezier_to(pt(s[3]), pt(s[1]), pt(s[2]));
         }
         if let Ok(path) = line.build() {

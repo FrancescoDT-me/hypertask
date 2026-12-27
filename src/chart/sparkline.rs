@@ -75,6 +75,7 @@ impl Built {
             b.move_to(pt(first));
         }
         for s in &self.segments {
+            if crate::fork::perf::gaps::jump(&mut b, s, area.then_some(self.bottom), pt) { continue; } // fork: seconds not measured
             b.cubic_bezier_to(pt(s[3]), pt(s[1]), pt(s[2]));
         }
         if area {
@@ -213,7 +214,8 @@ fn build(series: &Arc<Series>, (w, full_h): (f32, f32)) -> Option<Built> {
             (x, bottom - h * share)
         })
         .collect();
-    let segments = monotone(&points);
+    let mut segments = monotone(&points);
+    crate::fork::perf::gaps::mark(&mut segments, |i| values[i].is_finite()); // fork:
     Some(Built { series: series.clone(), size: (w, full_h), step, points, segments, bottom })
 }
 

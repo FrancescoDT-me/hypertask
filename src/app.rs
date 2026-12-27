@@ -429,6 +429,7 @@ impl TaskManager {
                     // the power history records on, paused or not, as the other histories do
                     let ready = this.power.sample(&snap, this.hardware.as_deref(), Instant::now(), unix_now());
                     this.write_power(ready);
+                    crate::fork::perf::store::tick(&mut this.histories, &mut this.power, unix_now()); // fork:
                     this.ask_usb(cx);
                     if this.paused {
                         return;
@@ -526,6 +527,7 @@ impl TaskManager {
                 let state_job = state::path().map(|path| (path, this.current_state()));
                 // the minute being recorded, so the next start's hour and day include it
                 let power_job = crate::power::log::path().map(|path| (path, this.power.tail())).filter(|(_, m)| !m.is_empty());
+                let charts_job = crate::fork::perf::store::tail(&mut this.histories, &mut this.power); // fork:
                 if state_job.is_some() || power_job.is_some() {
                     // the writes run on their own thread and the exit waits only a moment for them: a slow or
                     // network profile folder must not hold the window's closing
@@ -537,6 +539,7 @@ impl TaskManager {
                         if let Some((path, minutes)) = power_job {
                             let _ = crate::power::log::append(&path, &minutes);
                         }
+                        charts_job.into_iter().for_each(|write| write()); // fork:
                         let _ = done.send(());
                     });
                     if started.is_ok() {

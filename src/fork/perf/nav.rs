@@ -78,7 +78,7 @@ pub struct Nav {
     drag: Rc<Cell<Option<Drag>>>,
     selection: Rc<Cell<Option<Selection>>>,
     /// The time of day of each second of the hour.
-    times: VecDeque<u32>,
+    pub(super) times: VecDeque<u32>,
     overview: PerSample<Of, Option<Arc<Series>>>,
     cache: PathCache,
 }
@@ -89,8 +89,12 @@ pub fn on() -> bool {
 }
 
 impl Nav {
-    pub fn push(&mut self, on: bool) {
-        if on {
+    /// `keep`: the times are kept, with the option on or off. Off, no stretch is left to come back to.
+    pub fn push(&mut self, keep: bool) {
+        if !on() {
+            self.window.set(None);
+        }
+        if keep {
             past::keep(&mut self.times, past::now());
         } else if !self.times.is_empty() {
             *self = Self::default();

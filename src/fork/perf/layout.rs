@@ -19,7 +19,7 @@ use gpui_kit::*;
 
 use super::facts::{self, Facts};
 use super::stage::Key;
-use super::{Extra, Flag, Of, active, chart_body, drawn, engines, extras, has_list, list, nav, power};
+use super::{Extra, Flag, Of, active, chart_body, composition, drawn, engines, extras, has_list, list, nav, power};
 use crate::app::{Device, TaskManager, device_color, device_label, devices};
 use crate::chart::flow::Drawing;
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
@@ -352,6 +352,8 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
         .child(div().opacity(turned.clamp(0., 1.)).child(body))
         // zoom and navigation
         .children(nav::bar(item.of, span, flowing, look))
+        // memory composition
+        .when(device == Device::Memory && active(Flag::MemoryComposition), |el| el.children(composition::bar(true, s, look)))
         // gpu engines
         .when(device == Device::Gpu, |el| el.children(engines::under(item.of, &item.label, span, s, look)))
         .when(power, |el| el.children(power::under(s, look)))

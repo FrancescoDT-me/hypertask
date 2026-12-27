@@ -383,6 +383,7 @@ pub(crate) fn padded(values: &[f32], span: usize) -> Vec<Point> {
     let pad = span.saturating_sub(values.len());
     (0..span)
         .map(|i| (i, i.checked_sub(pad).and_then(|j| values.get(j).copied())))
+        .map(|(i, v)| (i, v.filter(|v| v.is_finite()))) // fork: seconds not measured
         .collect()
 }
 
@@ -405,6 +406,7 @@ pub(crate) fn decimated(values: &[f32], width: usize) -> (Vec<f32>, usize) {
         .rchunks(bucket)
         .map(|b| b.iter().copied().fold(f32::MIN, f32::max))
         .collect();
+    crate::fork::perf::gaps::keep(values, bucket, &mut out); // fork:
     out.reverse();
     out[0] = values[0];
     *out.last_mut().unwrap() = *values.last().unwrap();

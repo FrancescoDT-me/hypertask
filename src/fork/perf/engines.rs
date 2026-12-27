@@ -61,7 +61,7 @@ type View = Option<Vec<Arc<Series>>>;
 
 #[derive(Clone, Default)]
 pub struct Engines {
-    of: HashMap<Of, [History; KINDS]>,
+    pub(super) of: HashMap<Of, [History; KINDS]>,
     view: PerSample<(Of, usize, Option<usize>), View>,
     caches: [PathCache; KINDS],
 }

@@ -79,8 +79,8 @@ pub fn sample(on: bool) -> Option<Vec<f32>> {
 
 #[derive(Clone, Default)]
 pub struct Kernel {
-    total: History,
-    cores: Vec<History>,
+    pub(super) total: History,
+    pub(super) cores: Vec<History>,
     view: PerSample<(usize, Option<usize>), Option<Arc<Series>>>,
     cache: PathCache,
 }
@@ -119,7 +119,7 @@ impl Kernel {
 
     /// The share `back` seconds before the drawable, of one processor or of all.
     pub fn share(&self, core: Option<usize>, back: usize) -> Option<f32> {
-        at(core.map_or(Some(&self.total), |i| self.cores.get(i))?, back)
+        at(core.map_or(Some(&self.total), |i| self.cores.get(i))?, back).filter(|v| v.is_finite())
     }
 }
 

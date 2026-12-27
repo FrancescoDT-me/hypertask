@@ -14,7 +14,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::hover::{self, Chart, ground};
-use super::{PerSample, WIDE_POINTS, drawable, drawn, highlight, history, over};
+use super::{PerSample, WIDE_POINTS, drawable, drawn, gaps, highlight, history, over};
 use crate::app::{Device, device_color, device_label};
 use crate::chart::flow::Drawing;
 use crate::chart::monotone::{Segment, monotone};
@@ -35,15 +35,15 @@ const DASH: f32 = 9.;
 const INK: f32 = 0.62;
 
 #[derive(Clone, Default)]
-struct Both {
-    first: History,
-    second: History,
+pub(super) struct Both {
+    pub(super) first: History,
+    pub(super) second: History,
 }
 
 #[derive(Clone, Default)]
 pub struct Pairs {
     /// Bytes per second of a disk, bits per second of the network, as each is written.
-    of: HashMap<Device, Both>,
+    pub(super) of: HashMap<Device, Both>,
     view: PerSample<(Device, usize, Option<usize>), Option<View>>,
     cache: PathCache,
     dashes: DashCache,
@@ -214,6 +214,9 @@ fn dashes(segments: &[Segment], step: f32, edge: usize) -> Vec<Segment> {
     let ink = INK * period as f32;
     let n = segments.len();
     let part = |(i, s): (usize, &Segment)| {
+        if gaps::marked(s) {
+            return None;
+        }
         let phase = (edge + period * n - (n - i)) % period;
         let part = (ink - phase as f32).min(1.);
         (part > 0.).then(|| if part < 1. { cut(*s, part) } else { *s })
@@ -234,10 +237,12 @@ fn dashed(series: Arc<Series>, color: Hsla, drawing: Drawing, cache: DashCache, 
             let mut slot = cache.0.borrow_mut();
             if !slot.as_ref().is_some_and(|l| Arc::ptr_eq(&l.series, &series) && l.size == size) {
                 let step = second * series.bucket as f32;
-                let y = |v: f32| size.1 - 1. - (size.1 - 2.) * (v / series.max).clamp(0., 1.);
+                let y = |v: f32| size.1 - 1. - (size.1 - 2.) * (gaps::ground(v) / series.max).clamp(0., 1.);
                 let points: Vec<(f32, f32)> =
                     series.values.iter().enumerate().map(|(i, v)| (size.0 - step * (n - 1 - i) as f32, y(*v))).collect();
-                let dashes = dashes(&monotone(&points), step, edge / series.bucket.max(1));
+                let mut segments = monotone(&points);
+                gaps::mark(&mut segments, |i| series.values[i].is_finite());
+                let dashes = dashes(&segments, step, edge / series.bucket.max(1));
                 *slot = Some(Laid { series: series.clone(), size, dashes });
             }
             let Some(laid) = slot.as_ref() else { return };

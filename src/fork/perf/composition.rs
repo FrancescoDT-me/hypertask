@@ -1,8 +1,9 @@
-//! "Memory composition": a bar under the memory chart with what the machine's memory is doing: in use, modified,
+//! "Memory composition": a bar under the memory chart (in the Task Manager layout, under the hour's) with what the machine's memory is doing: in use, modified,
 //! standby, free, as Task Manager's. The page lists' sizes come from the Memory performance counters, which need no
 //! administrator rights (`SystemMemoryListInformation` does).
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
@@ -14,20 +15,22 @@ use windows::Win32::System::Performance::{
 };
 use windows::core::{HSTRING, PCWSTR};
 
+use super::past;
 use super::stage::Key;
 use crate::format;
 use crate::look::Look;
 use crate::look::palette::Palette;
 use crate::motion::springs;
 use crate::perf::PerfState;
+use crate::snapshot::Snapshot;
 use crate::text;
 
 /// The page lists, bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Lists {
-    modified: u64,
-    standby: u64,
-    free: u64,
+    pub(super) modified: u64,
+    pub(super) standby: u64,
+    pub(super) free: u64,
 }
 
 const MODIFIED: &str = r"\Memory\Modified Page List Bytes";
@@ -113,6 +116,28 @@ pub fn sample(on: bool) -> Option<Lists> {
     })
 }
 
+/// The lists of each second of the hour, `None` where they were not read: the bar says what the memory was doing at the
+/// chart's right edge, also when that is in the past.
+#[derive(Clone, Default)]
+pub struct Composition {
+    pub(super) seconds: VecDeque<Option<Lists>>,
+}
+
+impl Composition {
+    /// Grows with the memory's own history. Off, nothing is kept.
+    pub fn push(&mut self, on: bool, snap: &Snapshot) {
+        if !on {
+            self.seconds = VecDeque::new();
+        } else if snap.mem_total > 0 {
+            past::keep(&mut self.seconds, snap.devices.fork.lists);
+        }
+    }
+
+    fn at(&self, back: usize) -> Option<Lists> {
+        *past::back(&self.seconds, back)?
+    }
+}
+
 /// In use, modified, standby, free: bytes that add up to `total`. The lists and the total are read a moment apart, so
 /// what is in use is the rest, and never less than nothing.
 fn parts(total: u64, l: Lists) -> [u64; 4] {
@@ -122,14 +147,19 @@ fn parts(total: u64, l: Lists) -> [u64; 4] {
     [total - free - standby - modified, modified, standby, free]
 }
 
-/// `wide`: the bar spans the page, and more of its parts have room for their names.
+/// The original's grid: `chart` with the bar under it.
 pub fn under(chart: AnyElement, wide: bool, s: &PerfState, look: &Look) -> AnyElement {
-    let Some((snap, lists)) = s.snap.and_then(|snap| Some((snap, snap.devices.fork.lists?))) else {
-        return chart;
-    };
-    if snap.mem_total == 0 {
-        return chart;
+    match bar(wide, s, look) {
+        Some(bar) => v_flex().gap_2().child(chart).child(bar).into_any_element(),
+        None => chart,
     }
+}
+
+/// `wide`: the bar spans the page, and more of its parts have room for their names.
+pub fn bar(wide: bool, s: &PerfState, look: &Look) -> Option<AnyElement> {
+    let data = &s.histories.fork;
+    let lists = data.composition.at(data.back())?;
+    let snap = s.snap.filter(|snap| snap.mem_total > 0)?;
     let pal = &look.palette;
     let color = look.metrics.memory;
     // one colour from full to faint: the parts are steps from "taken" to "to be had", not four things of their own
@@ -179,10 +209,10 @@ pub fn under(chart: AnyElement, wide: bool, s: &PerfState, look: &Look) -> AnyEl
                 .child(div().text_sm().text_color(pal.text_secondary).truncate().child(format::bytes(bytes[i])))
         });
         let parts = div().grid().grid_cols(4).gap_x_2().children(parts);
-        return v_flex().gap_2().child(chart).child(bar).child(parts).into_any_element();
+        return Some(v_flex().gap_2().child(bar).child(parts).into_any_element());
     }
     let entries = (0..4).filter(|i| !named(*i)).map(|i| Entry { color: colors[i], name: names[i].into(), value: format::bytes(bytes[i]) });
-    v_flex().gap_2().child(chart).child(bar).child(legend(entries, pal)).into_any_element()
+    Some(v_flex().gap_2().child(bar).child(legend(entries, pal)).into_any_element())
 }
 
 /// A legend's entry: its colour, its name, and its figure now.

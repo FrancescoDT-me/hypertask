@@ -85,7 +85,10 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
         return original;
     }
     let data = &s.histories.fork;
-    let view = data.cores.get(data.shown, (span, data.anchor()), |before| build(cores, |i| data.kernel.core(i), span, data.back(), before));
+    let kernel_on = active(Flag::KernelTime);
+    let view = data.cores.get(data.shown, (span, data.anchor()), |before| {
+        build(cores, |i| data.kernel.core(i).filter(|_| kernel_on), span, data.back(), before)
+    });
     let (n, cols) = (view.cells.len(), columns(view.cells.len()));
     let rows = n.div_ceil(cols);
     let pal = &look.palette;
@@ -137,7 +140,7 @@ pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look:
             .into_any_element()
     };
     // kernel time, thresholds: what the small charts have no room to say
-    let named = [kernel::legend(s, look).map(IntoElement::into_any_element), limits::legend(Device::Cpu).map(IntoElement::into_any_element)];
+    let named = [kernel_on.then(|| kernel::legend(s, look)).flatten().map(IntoElement::into_any_element), limits::legend(Device::Cpu).map(IntoElement::into_any_element)];
     let named: Vec<AnyElement> = named.into_iter().flatten().collect();
     let row = if named.is_empty() { 0. } else { LEGEND };
     v_flex()

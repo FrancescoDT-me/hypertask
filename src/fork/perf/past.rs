@@ -24,6 +24,7 @@ const NOBODY: u16 = u16::MAX;
 const SYSTEM: &str = "\0system";
 
 type Top = [(u16, f32); NAMED];
+pub const NO_ONE: Top = [(NOBODY, 0.0); NAMED];
 
 /// A program and what it used, in the device's unit (`top::figure`).
 #[derive(Clone, Debug, PartialEq)]
@@ -35,11 +36,11 @@ pub struct Use {
 #[derive(Clone, Default)]
 pub struct Past {
     /// Seconds since midnight, local time.
-    times: VecDeque<u32>,
-    names: Vec<SharedString>,
-    numbers: HashMap<String, u16>,
-    tops: HashMap<Of, VecDeque<Top>>,
-    pairs: HashMap<Of, VecDeque<(f32, f32)>>,
+    pub(super) times: VecDeque<u32>,
+    pub(super) names: Vec<SharedString>,
+    pub(super) numbers: HashMap<String, u16>,
+    pub(super) tops: HashMap<Of, VecDeque<Top>>,
+    pub(super) pairs: HashMap<Of, VecDeque<(f32, f32)>>,
 }
 
 /// Windows counts a process's reads and writes but not where they go: every disk has the same programs.
@@ -160,7 +161,7 @@ impl Past {
         let percent = matches!(of, Of::Device(Device::Cpu | Device::Gpu) | Of::Card(_));
         uses.retain(|u| u.2 >= if percent { 0.05 } else { 1.0 });
         uses.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.0.cmp(b.0)));
-        let mut top = [(NOBODY, 0.0); NAMED];
+        let mut top = NO_ONE;
         for (slot, (name, p, used)) in top.iter_mut().zip(uses) {
             *slot = (self.number(name, p), if percent { used.min(100.0) } else { used } as f32);
         }
@@ -168,13 +169,17 @@ impl Past {
     }
 
     fn number(&mut self, name: &str, p: Option<&ProcInfo>) -> u16 {
+        self.number_as(name, || p.map_or_else(|| text::fork_mem_system().into(), program_label))
+    }
+
+    pub(super) fn number_as(&mut self, name: &str, label: impl FnOnce() -> SharedString) -> u16 {
         if let Some(&n) = self.numbers.get(name) {
             return n;
         }
         // full after 65,535 different programs: a new one is then left out rather than given another's name
         let n = u16::try_from(self.names.len()).unwrap_or(NOBODY);
         if n != NOBODY {
-            self.names.push(p.map_or_else(|| text::fork_mem_system().into(), program_label));
+            self.names.push(label());
             self.numbers.insert(name.to_string(), n);
         }
         n
@@ -197,7 +202,7 @@ impl Past {
     /// A disk's reads and writes (bytes per second), the network's received and sent (bits per second), a graphics
     /// card's own and shared memory in use (bytes).
     pub fn pair(&self, of: Of, n: usize) -> Option<(f32, f32)> {
-        self.pairs.get(&of).and_then(|list| back(list, n)).copied()
+        self.pairs.get(&of).and_then(|list| back(list, n)).copied().filter(|p| p.0.is_finite() && p.1.is_finite())
     }
 }
 

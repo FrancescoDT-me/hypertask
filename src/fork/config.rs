@@ -21,6 +21,7 @@ pub enum Flag {
     TaskManagerLayout,
     HoverCards,
     Navigator,
+    KeepCharts,
     TopPrograms,
     KernelTime,
     MemoryComposition,
@@ -35,7 +36,7 @@ pub enum Flag {
 }
 
 impl Flag {
-    pub const ALL: [Flag; 17] = [
+    pub const ALL: [Flag; 18] = [
         Flag::KeepRecording,
         Flag::UpdateCheck,
         Flag::UpdatePrereleases,
@@ -43,6 +44,7 @@ impl Flag {
         Flag::TaskManagerLayout,
         Flag::HoverCards,
         Flag::Navigator,
+        Flag::KeepCharts,
         Flag::TopPrograms,
         Flag::KernelTime,
         Flag::MemoryComposition,
@@ -56,10 +58,11 @@ impl Flag {
     ];
 
     /// The children of "Advanced performance": they act only while it is on.
-    pub const PERF_CHILDREN: [Flag; 11] = [
+    pub const PERF_CHILDREN: [Flag; 12] = [
         Flag::TaskManagerLayout,
         Flag::HoverCards,
         Flag::Navigator,
+        Flag::KeepCharts,
         Flag::TopPrograms,
         Flag::KernelTime,
         Flag::MemoryComposition,
@@ -94,6 +97,7 @@ impl Flag {
             Flag::MemoryComposition => "memory_composition",
             Flag::ReadWriteSplit => "read_write_split",
             Flag::Navigator => "navigator",
+            Flag::KeepCharts => "keep_charts",
             Flag::HoverCards => "hover_cards",
             Flag::TopPrograms => "top_programs",
             Flag::Thresholds => "thresholds",

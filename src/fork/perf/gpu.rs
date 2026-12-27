@@ -149,14 +149,14 @@ unsafe fn read_adapters() -> windows::core::Result<Vec<Adapter>> {
 }
 
 #[derive(Clone, Default)]
-struct Card {
-    load: History,
+pub(super) struct Card {
+    pub(super) load: History,
     hot: Hot,
 }
 
 #[derive(Clone, Default)]
 pub struct Gpus {
-    cards: HashMap<u64, Card>,
+    pub(super) cards: HashMap<u64, Card>,
     /// What the cards are, once the thread that reads it is done.
     adapters: Arc<Mutex<Arc<Vec<Adapter>>>>,
     /// The LUIDs the counters listed when the cards were last read: a card added or taken out, or a driver started
@@ -217,6 +217,17 @@ impl Gpus {
             card.load.push(load);
             card.hot.update(Some(load), snap.taken);
         }
+    }
+
+    // keep the last hour
+    /// Whether the thread that reads what the cards are is done.
+    pub fn known(&self) -> bool {
+        !self.adapters().is_empty()
+    }
+
+    /// Each card's LUID and its driver's name for it.
+    pub fn names(&self) -> Vec<(u64, String)> {
+        self.adapters().iter().map(|a| (a.luid, a.name.to_string())).collect()
     }
 
     fn adapters(&self) -> Arc<Vec<Adapter>> {

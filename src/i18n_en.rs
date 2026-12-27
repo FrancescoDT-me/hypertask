@@ -41,6 +41,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Peak", "Peak"),
     ("Zoom and navigation", "Zoom and navigation"),
     ("In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back", "In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back"),
+    ("Keep the last hour", "Keep the last hour"),
+    ("The charts still have it after HyperTask is started again. Once a minute it is written to a small file in HyperTask's folder, with the names of the heaviest programs", "The charts still have it after HyperTask is started again. Once a minute it is written to a small file in HyperTask's folder, with the names of the heaviest programs"),
     ("Back to now", "Back to now"),
     ("HyperTask was not measuring yet", "HyperTask was not measuring yet"),
     ("All processors", "All processors"),

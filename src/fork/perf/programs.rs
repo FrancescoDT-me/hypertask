@@ -16,7 +16,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::stage::Key;
-use super::{OPEN_POINTS, PerSample, Pick, highlight, is_system, program_label};
+use super::{OPEN_POINTS, PerSample, Pick, gaps, highlight, is_system, program_label};
 use crate::chart::monotone::{Segment, monotone};
 use crate::format;
 use crate::history::{POINTS, RETAINED};
@@ -33,26 +33,33 @@ const KEPT: usize = 16;
 
 /// One pass, in shares of the machine's memory, 0..=100.
 #[derive(Clone, Debug, PartialEq)]
-struct Second {
-    used: f32,
+pub(super) struct Second {
+    /// Not a number: not measured (`gaps`).
+    pub(super) used: f32,
     /// What no program accounts for.
-    system: f32,
-    top: Box<[(u16, f32)]>,
+    pub(super) system: f32,
+    pub(super) top: Box<[(u16, f32)]>,
+}
+
+impl Second {
+    pub(super) fn hole() -> Self {
+        Self { used: f32::NAN, system: 0.0, top: Box::default() }
+    }
 }
 
 #[derive(Clone, Default)]
-struct History {
-    seconds: VecDeque<Second>,
+pub(super) struct History {
+    pub(super) seconds: VecDeque<Second>,
     /// Each program's label, by its number.
-    labels: Vec<SharedString>,
-    numbers: HashMap<String, u16>,
+    pub(super) labels: Vec<SharedString>,
+    pub(super) numbers: HashMap<String, u16>,
     /// The machine's memory, bytes: what the shares are of.
     total: u64,
 }
 
 #[derive(Clone, Default)]
 pub struct Programs {
-    history: History,
+    pub(super) history: History,
     /// The heaviest program shown while none is picked. It stays while it is among the heavy ones: two that are close
     /// don't take turns.
     heaviest: Rc<Cell<Option<u16>>>,
@@ -104,14 +111,19 @@ impl History {
         let mut programs: Vec<_> = programs.into_iter().collect();
         programs.sort_by(|a, b| b.1.0.cmp(&a.1.0).then_with(|| a.0.cmp(&b.0)));
         programs.truncate(KEPT);
-        let top = programs.into_iter().map(|(name, (bytes, p))| (self.number(name, p), of_all(bytes))).collect();
+        let top = programs.into_iter().map(|(name, (bytes, p))| (self.number(name, || program_label(p)), of_all(bytes))).collect();
         if self.seconds.len() == RETAINED {
             self.seconds.pop_front();
         }
         self.seconds.push_back(Second { used: of_all(snap.mem_used), system: of_all(system), top });
     }
 
-    fn number(&mut self, name: String, p: &ProcInfo) -> u16 {
+    // keep the last hour
+    pub(super) fn number_as(&mut self, name: &str, label: &str) -> u16 {
+        self.number(name.to_string(), || label.to_string().into())
+    }
+
+    fn number(&mut self, name: String, label: impl FnOnce() -> SharedString) -> u16 {
         if let Some(&n) = self.numbers.get(&name) {
             return n;
         }
@@ -119,7 +131,7 @@ impl History {
         // the last number is shared rather than the program stopped.
         let n = self.labels.len().min(usize::from(u16::MAX)) as u16;
         if usize::from(n) == self.labels.len() {
-            self.labels.push(program_label(p));
+            self.labels.push(label());
         }
         self.numbers.insert(name, n);
         n
@@ -198,8 +210,12 @@ impl History {
         let mut edges: Vec<(f32, f32)> = seconds
             .rchunks(bucket)
             .map(|chunk| {
-                let n = chunk.len() as f32;
-                chunk.iter().map(|s| edges(s, which, &above)).fold((0.0, 0.0), |m, e| (m.0 + e.0 / n, m.1 + e.1 / n))
+                let known = || chunk.iter().filter(|s| s.used.is_finite());
+                let n = known().count() as f32;
+                if n == 0.0 {
+                    return (f32::NAN, f32::NAN);
+                }
+                known().map(|s| edges(s, which, &above)).fold((0.0, 0.0), |m, e| (m.0 + e.0 / n, m.1 + e.1 / n))
             })
             .collect();
         edges.reverse();
@@ -272,24 +288,30 @@ impl View {
         let step = w / (self.span - 1) as f32;
         let n = edges.len();
         // the same pixel of room at the top and bottom as the original's line, so that the two agree
-        let y = |share: f32| h - 1.0 - (h - 2.0) * (share / 100.0).clamp(0.0, 1.0);
+        let y = |share: f32| h - 1.0 - (h - 2.0) * (gaps::ground(share) / 100.0).clamp(0.0, 1.0);
         // a light program is still a line that can be seen
         let lower = |e: &(f32, f32)| if e.1 - e.0 > 0.01 { y(e.0).max(y(e.1) + 1.5) } else { y(e.0) };
         let curve = |of: &dyn Fn(&(f32, f32)) -> f32| {
             let points: Vec<(f32, f32)> = (0..n)
                 .map(|i| (w - step * ((n - 1 - i) * self.bucket) as f32, of(&edges[i])))
                 .collect();
-            monotone(&points)
+            let mut segments = monotone(&points);
+            gaps::mark(&mut segments, |i| edges[i].1.is_finite());
+            segments
         };
-        let upper = curve(&|e| y(e.1)).into_iter().rev().map(|[a, b, c, d]| [d, c, b, a]).collect();
+        let upper = curve(&|e| y(e.1)).into_iter().rev().map(|s| if gaps::marked(&s) { gaps::reversed(&s) } else { [s[3], s[2], s[1], s[0]] }).collect();
         LaidOut { size: (w, h), step, lower: curve(&lower), upper }
     }
 }
 
 impl Programs {
-    /// Every second, with the option off too: turned on, the chart has the hour before it.
-    pub fn push(&mut self, snap: &Snapshot) {
-        self.history.push(snap);
+    /// Off, nothing is kept.
+    pub fn push(&mut self, on: bool, snap: &Snapshot) {
+        if on {
+            self.history.push(snap);
+        } else if !self.history.seconds.is_empty() {
+            *self = Self::default();
+        }
     }
 
     /// The program marked in the chart, and its memory `back` seconds before the newest, bytes.
@@ -443,7 +465,12 @@ fn paint(
     let mut line = PathBuilder::stroke(px(3.));
     area.move_to(at(first[0]));
     line.move_to(at(first[0]));
+    let bottom = Some(size.1 - 1.0);
     for s in &laid_out.lower {
+        if gaps::jump(&mut area, s, bottom, at) {
+            gaps::jump(&mut line, s, None, at);
+            continue;
+        }
         area.cubic_bezier_to(at(s[3]), at(s[1]), at(s[2]));
         line.cubic_bezier_to(at(s[3]), at(s[1]), at(s[2]));
     }
@@ -454,6 +481,12 @@ fn paint(
         line.move_to(at(back[0]));
     }
     for s in &laid_out.upper {
+        if gaps::jump(&mut area, s, bottom, at) {
+            if covered {
+                gaps::jump(&mut line, s, None, at);
+            }
+            continue;
+        }
         area.cubic_bezier_to(at(s[3]), at(s[1]), at(s[2]));
         if covered {
             line.cubic_bezier_to(at(s[3]), at(s[1]), at(s[2]));

@@ -124,6 +124,12 @@ pub fn fork_navigator() -> &'static str {
 pub fn fork_navigator_desc() -> &'static str {
     t!("In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back")
 }
+pub fn fork_keep_charts() -> &'static str {
+    t!("Keep the last hour")
+}
+pub fn fork_keep_charts_desc() -> &'static str {
+    t!("The charts still have it after HyperTask is started again. Once a minute it is written to a small file in HyperTask's folder, with the names of the heaviest programs")
+}
 pub fn fork_back_to_now() -> &'static str {
     t!("Back to now")
 }

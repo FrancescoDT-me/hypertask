@@ -95,7 +95,10 @@ fn build(span: usize, back: usize, s: &PerfState) -> Option<Drawn> {
     let (bands, bucket) = stacked::decimated(&bands, WIDE_POINTS);
     let max = nice_ceiling(peak.into(), FLOOR) as f32;
     let stacked = Stacked { bands, max, span, bucket };
-    let total = Arc::new(Series { values: stacked.totals(), max, span, bucket });
+    // the sum of the bands is a number also where none of them is one
+    let known = |i: usize| stacked.bands.iter().any(|b| b[i].is_finite());
+    let values = stacked.totals().into_iter().enumerate().map(|(i, v)| if known(i) { v } else { f32::NAN }).collect();
+    let total = Arc::new(Series { values, max, span, bucket });
     Some(Drawn { stacked: Arc::new(stacked), seconds: Arc::new(seconds), total })
 }
 

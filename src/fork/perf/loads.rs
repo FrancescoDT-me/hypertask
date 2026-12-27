@@ -42,6 +42,11 @@ impl Loads {
         }
     }
 
+    // keep the last hour
+    pub fn each(&mut self) -> impl Iterator<Item = (Key, &mut History)> {
+        self.keys.iter().copied().zip(&mut self.cores)
+    }
+
     /// In the order of their groups and numbers.
     pub fn cores(&self) -> &[History] {
         &self.cores

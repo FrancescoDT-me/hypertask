@@ -57,6 +57,10 @@ mod nav;
 mod hover;
 // details under the pointer
 mod past;
+// keep the last hour
+pub mod gaps;
+// keep the last hour
+pub mod store;
 
 /// How many points an opened chart of ours draws at most: these charts are several to a panel, and all of them are
 /// drawn again each frame.
@@ -79,20 +83,26 @@ pub struct Sample {
     kernel: Option<Vec<f32>>,
 }
 
+/// Whether the options' histories are kept: all of them with "Advanced performance", each option on or off. Turned on,
+/// an option has the hour before it.
+fn recording() -> bool {
+    active(Flag::PerfAdvanced)
+}
+
 /// Called by `pdh::Counters::sample` on the collector's thread. `engines` are the "GPU Engine" counter's instances.
 #[allow(unused_variables)] // only some options read them: without those the rest still builds clean
 pub fn sample(engines: Option<&[(String, f64)]>) -> Sample {
     Sample {
         // memory composition
-        lists: composition::sample(active(Flag::MemoryComposition)),
+        lists: composition::sample(recording()),
         // separate graphics cards
-        gpus: engines.filter(|_| active(Flag::GpuSplit)).map(gpu::loads),
+        gpus: engines.filter(|_| recording()).map(gpu::loads),
         // heaviest programs
-        gpu_programs: engines.filter(|_| active(Flag::TopPrograms) || active(Flag::HoverCards)).map(top::gpu_uses),
+        gpu_programs: engines.filter(|_| recording()).map(top::gpu_uses),
         // gpu engines
-        engines: engines.filter(|_| active(Flag::GpuEngines)).map(engines::loads),
+        engines: engines.filter(|_| recording()).map(engines::loads),
         // kernel time
-        kernel: kernel::sample(active(Flag::KernelTime)),
+        kernel: kernel::sample(recording()),
     }
 }
 
@@ -115,6 +125,8 @@ pub struct Data {
     loads: loads::Loads,
     // memory by program
     programs: programs::Programs,
+    // memory composition
+    composition: composition::Composition,
     // separate graphics cards
     gpu: gpu::Gpus,
     // heaviest programs
@@ -137,6 +149,8 @@ pub struct Data {
     // details under the pointer
     hover: hover::Hover,
     past: past::Past,
+    // keep the last hour
+    store: store::Store,
 }
 
 impl std::fmt::Debug for Data {
@@ -149,30 +163,43 @@ impl Data {
     /// Every snapshot, also while the pages are paused: the histories have no hole.
     pub fn push(&mut self, snap: &Snapshot) {
         self.pushed += 1;
+        let on = recording();
         // task manager layout, details under the pointer
         self.loads.push(snap);
         // details under the pointer
-        self.past.push(active(Flag::HoverCards), snap);
+        self.past.push(on, snap);
         // memory by program
-        self.programs.push(snap);
+        self.programs.push(on, snap);
+        // memory composition
+        self.composition.push(on, snap);
         // separate graphics cards
-        self.gpu.push(active(Flag::GpuSplit), snap);
+        self.gpu.push(on, snap);
         // separate reads and writes
-        self.pairs.push(active(Flag::ReadWriteSplit), snap);
+        self.pairs.push(on, snap);
         // kernel time
-        self.kernel.push(active(Flag::KernelTime), snap);
+        self.kernel.push(on, snap);
         // gpu engines
-        self.engines.push(active(Flag::GpuEngines), snap);
+        self.engines.push(on, snap);
         // thresholds
         self.watch.push(watches(), snap);
         // zoom and navigation
-        self.nav.push(nav::on());
+        self.nav.push(on);
     }
 
     /// The pages took over the newest snapshot: what they draw is built again.
     pub fn show(&mut self) {
         self.shown += 1;
         self.pushed_shown = self.pushed;
+    }
+
+    // keep the last hour
+    /// `n` samples of an earlier run went before those there are.
+    fn earlier(&mut self, n: usize) {
+        self.pushed += n;
+        self.pushed_shown += n;
+        self.shown += 1;
+        // it names samples by the numbers they had
+        self.nav.leave();
     }
 
     /// How many samples came since the one the page shows: none, but while it is paused.
@@ -508,9 +535,9 @@ fn chart_body(
             } else {
                 chart = under(chart, over);
             }
-            // memory composition
-            if active(Flag::MemoryComposition) {
-                chart = composition::under(chart, hour || height.is_some(), s, look);
+            // memory composition: the layout puts it under the hour's bar
+            if active(Flag::MemoryComposition) && height.is_none() {
+                chart = composition::under(chart, hour, s, look);
             }
             chart
         }

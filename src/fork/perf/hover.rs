@@ -192,7 +192,7 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let power = on.chart.of() == Of::Device(Device::Power);
     // a thinned point of the power is the mean of its seconds, not one of them
     let drawn_from = on.pair.as_ref().map(|p| p.seconds).or(on.history);
-    let second = |back: usize| drawn_from.filter(|_| !power).and_then(|h| at(h, back + behind));
+    let second = |back: usize| drawn_from.filter(|_| !power).and_then(|h| at(h, back + behind)).filter(|v| v.is_finite());
     let found = find(x, w, shift, on.series, second).filter(|f| f.value.is_finite());
 
     let line = |x: f32| {
@@ -229,7 +229,7 @@ pub fn over(on: Subject, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let body = match found {
         Some(f) => {
             // the figure of the second named
-            let exact = on.history.filter(|_| power || on.pair.is_some()).and_then(|h| at(h, f.back + behind));
+            let exact = on.history.filter(|_| power || on.pair.is_some()).and_then(|h| at(h, f.back + behind)).filter(|v| v.is_finite());
             details(&on, Found { value: exact.unwrap_or(f.value), ..f }, s, look)
         }
         None => div().text_color(pal.text_secondary).child(text::fork_not_measured()).into_any_element(),
@@ -415,7 +415,7 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
             }
             // kernel time
             let core = if let Chart::Core(i) = on.chart { Some(i) } else { None };
-            if let Some(kernel) = data.kernel.share(core, back) {
+            if let Some(kernel) = data.kernel.share(core, back).filter(|_| active(Flag::KernelTime)) {
                 rows.push(row(text::fork_kernel().into(), Some(f64::from(kernel) / 100.), format::percent(kernel)));
             }
             processors = bars(on, back, s, pal);

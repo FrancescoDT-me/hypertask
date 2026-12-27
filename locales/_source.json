@@ -228,6 +228,18 @@
   "en": "In the Task Manager layout, drag over a chart to zoom in, and move through the last hour with the bar under it. A double click goes back"
  },
  {
+  "id": "0886d9e1",
+  "key": "Keep the last hour",
+  "tr": "Keep the last hour",
+  "en": "Keep the last hour"
+ },
+ {
+  "id": "ae8d6376",
+  "key": "The charts still have it after HyperTask is started again. Once a minute it is written to a small file in HyperTask's folder, with the names of the heaviest programs",
+  "tr": "The charts still have it after HyperTask is started again. Once a minute it is written to a small file in HyperTask's folder, with the names of the heaviest programs",
+  "en": "The charts still have it after HyperTask is started again. Once a minute it is written to a small file in HyperTask's folder, with the names of the heaviest programs"
+ },
+ {
   "id": "854c6f93",
   "key": "Back to now",
   "tr": "Back to now",

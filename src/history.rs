@@ -109,7 +109,7 @@ pub struct Histories {
     pub net: History,
     pub gpu: History,
     /// An index can repeat in another group, and a processor can go offline without the count changing (66).
-    cores: BTreeMap<(u16, u16), History>,
+    pub cores: BTreeMap<(u16, u16), History>, // fork: `pub`
     /// A pass without counters keeps the histories but has no current values to show.
     cores_available: bool,
     /// Each network adapter's minute, by the counter's name for it.
