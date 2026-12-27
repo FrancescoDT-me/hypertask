@@ -424,6 +424,30 @@ pub fn rules_failed(why: &str) -> String {
 pub fn search_online() -> &'static str {
     t!("Search online")
 }
+pub fn task_manager_settings() -> &'static str {
+    t!("Task Manager and settings")
+}
+pub fn search_engine() -> &'static str {
+    t!("Search engine")
+}
+pub fn search_engine_explained() -> &'static str {
+    t!("Use this engine to search online for processes, services and startup apps.")
+}
+pub fn bing() -> &'static str {
+    t!("Bing")
+}
+pub fn google() -> &'static str {
+    t!("Google")
+}
+pub fn duckduckgo() -> &'static str {
+    t!("DuckDuckGo")
+}
+pub fn custom_url() -> &'static str {
+    t!("Custom URL")
+}
+pub fn search_url_hint() -> &'static str {
+    t!("Use an HTTP or HTTPS address with {query} once after the site name.")
+}
 pub fn properties() -> &'static str {
     t!("Properties")
 }

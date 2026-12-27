@@ -57,6 +57,8 @@ pub struct State {
     pub column_widths: std::collections::BTreeMap<String, f32>,
     /// Skip the confirmation dialog before ending a task (issue 32).
     pub skip_end_confirm: bool,
+    /// One search engine for processes, services and startup apps (69).
+    pub search: crate::search::Settings,
     /// What the GPU tile of the Now strip shows (`gpumem::TileView::key`); `None`: the first view.
     pub gpu_tile_view: Option<String>,
     /// The open CPU panel shows each logical processor instead of total load (66).
@@ -93,6 +95,7 @@ impl State {
             columns: field(map, "columns"),
             column_widths: field(map, "column_widths"),
             skip_end_confirm: field(map, "skip_end_confirm"),
+            search: field(map, "search"),
             gpu_tile_view: field(map, "gpu_tile_view"),
             logical_processors: field(map, "logical_processors"),
             chart_sizes: field(map, "chart_sizes"),
@@ -193,6 +196,7 @@ mod tests {
             columns: Some(vec!["name".into(), "cpu".into(), "threads".into()]),
             column_widths: [("cpu".to_string(), 143.5)].into_iter().collect(),
             skip_end_confirm: true,
+            search: Default::default(),
             gpu_tile_view: Some("text".into()),
             logical_processors: true,
             chart_sizes: Some([("cpu".to_string(), "large".to_string())].into_iter().collect()),

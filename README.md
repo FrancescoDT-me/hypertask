@@ -75,8 +75,10 @@ CPU and 120 MB.
   process of that app — and within a second to running ones when a rule changes. Rule efficiency wins over a rule
   priority, since efficiency mode sets the idle class itself. Removing a rule does not undo what it already set on
   a running process.
-- Open file location, Search online (Bing, as Task Manager does) and the program file's Properties, from the context
-  menu.
+- Open file location, Search online and the program file's Properties from the context menu. To change where
+  **Search online** looks up processes, services and startup apps, open **Task Manager and settings** in the
+  title bar and choose **Search engine**. Pick Bing (the default), Google, DuckDuckGo or a custom web address
+  with `{query}` where the search terms go, such as `https://example.com/search?q={query}`.
 - "Who is using this file?" (context menu, for a program file) and dropping a file or folder onto the Processes
   tab both list, through the Restart Manager, the processes holding it open, without needing administrator
   rights; the dialog's End button ends the processes the user ticked, through the same guarded path as End

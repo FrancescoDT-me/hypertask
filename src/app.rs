@@ -273,6 +273,7 @@ pub struct TaskManager {
     /// The rail shows icons only, by the user's choice.
     rail_collapsed: bool,
     skip_end_confirm: bool,
+    search: crate::search::Settings,
     /// One focus target per rail entry, in `Page::ALL` order.
     rail_focus: Vec<FocusHandle>,
     /// Holding Ctrl pauses the pages.
@@ -474,6 +475,10 @@ impl TaskManager {
         .detach();
 
         let subs = vec![
+            // The pages know what to search for. The window keeps the user's choice of site (69).
+            cx.subscribe(&processes, |this, _, ev: &crate::search::Requested, _| this.search.open(&ev.0)),
+            cx.subscribe(&services, |this, _, ev: &crate::search::Requested, _| this.search.open(&ev.0)),
+            cx.subscribe(&startup, |this, _, ev: &crate::search::Requested, _| this.search.open(&ev.0)),
             // the Processes view's mode, sort or columns changed
             cx.subscribe(&processes, |this, _, ev: &ViewChanged, cx| {
                 this.view = (ev.mode, ev.sort);
@@ -592,6 +597,7 @@ impl TaskManager {
             frozen: false,
             rail_collapsed: saved.rail_collapsed,
             skip_end_confirm: saved.skip_end_confirm,
+            search: saved.search,
             rail_focus: Page::ALL.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
             hold: HoldPause::default(),
             window_state: Some(window_state(window)),
@@ -930,6 +936,12 @@ impl TaskManager {
         cx.notify();
     }
 
+    pub fn set_search(&mut self, search: crate::search::Settings, cx: &mut Context<Self>) {
+        self.search = search;
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     pub fn toggle_skip_end_confirm(&mut self, cx: &mut Context<Self>) {
         self.skip_end_confirm = !self.skip_end_confirm;
         let skip = self.skip_end_confirm;
@@ -951,6 +963,7 @@ impl TaskManager {
             columns: Some(self.columns.keys().into_iter().map(String::from).collect()),
             column_widths: self.columns.saved_widths(),
             skip_end_confirm: self.skip_end_confirm,
+            search: self.search.clone(),
             gpu_tile_view: Some(self.gpu_view.key().into()),
             logical_processors: self.logical_processors,
             // only the cards whose size was chosen: a new card, or one never touched, stays medium
@@ -1194,6 +1207,12 @@ impl TaskManager {
         cx.notify();
     }
 
+    fn open_search_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let owner = cx.entity().downgrade();
+        let dialog = cx.new(|cx| crate::search::SearchDialog::new(self.search.clone(), owner, window, cx));
+        window.open_dialog(cx, move |d, _, cx| d.bg(cx.theme().popover).title(text::search_engine()).w(px(440.)).child(dialog.clone()));
+    }
+
     /// The dialog that records the shortcut key, starting from the key the Start menu shortcut has now.
     pub fn open_shortcut_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let saved = match &self.shortcut {
@@ -1427,11 +1446,12 @@ impl TaskManager {
         let this = cx.entity().downgrade();
         let replacement = self.replacement.clone();
         let skip_end_confirm = self.skip_end_confirm;
+        let engine = self.search.label();
         let task_manager = Button::new("task-manager-menu")
             .icon(Icon::new(IconName::Info).path("icons/app-window.svg"))
             .ghost()
             .small()
-            .tooltip(text::open_windows_task_manager())
+            .tooltip(text::task_manager_settings())
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 use crate::win::replace::Replacement;
                 let replace_item = match &replacement {
@@ -1474,6 +1494,14 @@ impl TaskManager {
                     Some(item) => menu.item(item),
                     None => menu,
                 };
+                let search_item = PopupMenuItem::new(text::detail(text::search_engine(), engine))
+                    .icon(Icon::new(IconName::Search))
+                    .on_click({
+                        let this = this.clone();
+                        move |_, window, cx| {
+                            let _ = this.update(cx, |t, cx| t.open_search_dialog(window, cx));
+                        }
+                    });
                 let skip_item = PopupMenuItem::new(text::skip_end_confirm())
                     .checked(skip_end_confirm)
                     .on_click({
@@ -1482,7 +1510,7 @@ impl TaskManager {
                             let _ = this.update(cx, |t, cx| t.toggle_skip_end_confirm(cx));
                         }
                     });
-                menu.item(open_real).separator().item(skip_item)
+                menu.item(open_real).separator().item(search_item).item(skip_item)
             });
         let shortcut_tip: SharedString = match shortcut {
             Some(key) => text::shortcut_key_is(&key).into(),

@@ -96,6 +96,7 @@ impl EventEmitter<InspectorChanged> for ProcessesView {}
 pub struct OpenDevice(pub crate::app::Device);
 
 impl EventEmitter<OpenDevice> for ProcessesView {}
+impl EventEmitter<crate::search::Requested> for ProcessesView {}
 
 /// The toolbar's "Freeze all" was pressed: the window stops the numbers and the rows (true) or lets them go (false).
 pub struct FreezeAll(pub bool);
@@ -805,8 +806,7 @@ impl ProcessesView {
             Some(f) => f,
             None => row.name.clone(),
         };
-        // fire and forget: the thread starts at once, and there is no answer to wait for
-        drop(crate::blocking::run("hypertask-search", move || crate::win::shell::search_online(&query)));
+        cx.emit(crate::search::Requested(query));
     }
 
     /// The program file's Properties sheet.
