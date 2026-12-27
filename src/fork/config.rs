@@ -107,9 +107,10 @@ impl Flag {
     }
 
     /// Off for every switch that changes what HyperTask does on its own: a fresh fork behaves as the original. The
-    /// Performance children are on, so turning on their parent brings them all; each can then be turned off.
+    /// Performance children are on, so turning on their parent brings them; each can then be turned off. Not the
+    /// kernel's share and the thresholds, which are for who looks for them.
     pub fn default_on(self) -> bool {
-        Flag::PERF_CHILDREN.contains(&self)
+        Flag::PERF_CHILDREN.contains(&self) && !matches!(self, Flag::KernelTime | Flag::Thresholds)
     }
 
     fn index(self) -> usize {
@@ -332,6 +333,10 @@ mod tests {
         for flag in Flag::ALL {
             assert!(!c.active(flag), "{flag:?} acts by default");
         }
+        let mut c = c;
+        c.set(Flag::PerfAdvanced, true);
+        let off: Vec<Flag> = Flag::PERF_CHILDREN.into_iter().filter(|f| !c.active(*f)).collect();
+        assert_eq!(off, [Flag::KernelTime, Flag::Thresholds]);
     }
 
     #[test]
@@ -348,7 +353,7 @@ mod tests {
         let mut c = ForkConfig::default();
         c.set(Flag::UpdateCheck, true);
         c.set(Flag::PerfAdvanced, true);
-        c.set(Flag::KernelTime, false);
+        c.set(Flag::KernelTime, true);
         c.set(Flag::SensorsNvapi, true);
         assert_eq!(ForkConfig::parse(&c.to_toml()), c);
     }
