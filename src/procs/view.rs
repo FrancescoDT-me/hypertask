@@ -667,7 +667,7 @@ impl ProcessesView {
                 .ok_text(text::end())
                 .ok_variant(ButtonVariant::Danger)
                 .cancel_text(text::cancel())
-                .footer(crate::fork::dialog::footer(&ok, text::cancel(), text::end())) // fork: as above
+                .footer(crate::fork::dialog::footer(&ok, text::cancel(), text::end(), true)) // fork: as above
                 .on_ok(move |_, window, cx| {
                     let _ = this.update(cx, |this, cx| this.end(targets.clone(), batch, window, cx));
                     true

@@ -1223,6 +1223,9 @@ impl TaskManager {
         let lang = crate::i18n::active_tag();
         let theme = self.sources.rf.theme.code().to_string();
         let this = cx.entity().downgrade();
+        let ok_text = if enable { text::replace_task_manager() } else { text::restore_task_manager() }; // fork: Enter presses the lit button
+        let ok = cx.focus_handle(); // fork: as above
+        let focus = ok.clone(); // fork: as above
         window.open_alert_dialog(cx, move |alert, _, _| {
             let this = this.clone();
             let lang = lang.clone();
@@ -1231,6 +1234,7 @@ impl TaskManager {
                 .title(title.clone())
                 .show_cancel(true)
                 .cancel_text(text::cancel())
+                .footer(crate::fork::dialog::footer(&ok, text::cancel(), ok_text, false)) // fork: as above
                 .on_ok(move |_, window, cx| {
                     let lang = lang.clone();
                     let theme = theme.clone();
@@ -1274,6 +1278,7 @@ impl TaskManager {
                     true
                 })
         });
+        focus.focus(window, cx); // fork: as above
     }
 
     /// The sidebar's "Open Windows Task Manager" row: starts the real Task Manager past the IFEO value
