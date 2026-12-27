@@ -54,6 +54,12 @@ pub fn no_data() -> &'static str {
 pub fn chart_size() -> &'static str {
     t!("Chart size")
 }
+pub fn change_graph_to() -> &'static str {
+    t!("Change graph to")
+}
+pub fn overall_utilization() -> &'static str {
+    t!("Overall utilization")
+}
 pub fn chart_small() -> &'static str {
     t!("Small")
 }

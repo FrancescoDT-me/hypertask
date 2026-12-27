@@ -2386,5 +2386,17 @@
   "key": "Not in use",
   "tr": "Not in use",
   "en": "Not in use"
+ },
+ {
+  "id": "874ec34a",
+  "key": "Change graph to",
+  "tr": "Change graph to",
+  "en": "Change graph to"
+ },
+ {
+  "id": "3b3466d2",
+  "key": "Overall utilization",
+  "tr": "Overall utilization",
+  "en": "Overall utilization"
  }
 ]

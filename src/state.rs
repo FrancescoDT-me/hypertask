@@ -59,6 +59,8 @@ pub struct State {
     pub skip_end_confirm: bool,
     /// What the GPU tile of the Now strip shows (`gpumem::TileView::key`); `None`: the first view.
     pub gpu_tile_view: Option<String>,
+    /// The open CPU panel shows each logical processor instead of total load (66).
+    pub logical_processors: bool,
     /// Each Performance card's chart size (`perf::ChartSize::key`) by its device (`Device::key`); a card not named
     /// has the usual (medium) size.
     pub chart_sizes: Option<std::collections::BTreeMap<String, String>>,
@@ -92,6 +94,7 @@ impl State {
             column_widths: field(map, "column_widths"),
             skip_end_confirm: field(map, "skip_end_confirm"),
             gpu_tile_view: field(map, "gpu_tile_view"),
+            logical_processors: field(map, "logical_processors"),
             chart_sizes: field(map, "chart_sizes"),
         }
     }
@@ -191,6 +194,7 @@ mod tests {
             column_widths: [("cpu".to_string(), 143.5)].into_iter().collect(),
             skip_end_confirm: true,
             gpu_tile_view: Some("text".into()),
+            logical_processors: true,
             chart_sizes: Some([("cpu".to_string(), "large".to_string())].into_iter().collect()),
         };
         assert_eq!(State::parse(&s.to_json()), s);
@@ -360,6 +364,15 @@ mod tests {
         assert_eq!((view(&odd), odd.page.as_deref()), (TileView::Memory, Some("services")));
         let bad = State::parse(r#"{"gpu_tile_view": 7, "page": "services"}"#);
         assert_eq!((bad.gpu_tile_view, bad.page.as_deref()), (None, Some("services")));
+    }
+
+    #[test]
+    fn only_a_saved_choice_opens_the_logical_processor_grid() {
+        assert!(!State::parse("{}").logical_processors);
+        let bad = State::parse(r#"{"logical_processors":"yes","page":"performance"}"#);
+        assert!(!bad.logical_processors);
+        assert_eq!(bad.page.as_deref(), Some("performance"));
+        assert!(State::parse(r#"{"logical_processors":true}"#).logical_processors);
     }
 
     #[test]
