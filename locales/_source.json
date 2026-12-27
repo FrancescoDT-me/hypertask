@@ -114,10 +114,10 @@
   "en": "One chart per processor"
  },
  {
-  "id": "5eb82a53",
-  "key": "The CPU chart becomes a grid with one chart per logical processor",
-  "tr": "The CPU chart becomes a grid with one chart per logical processor",
-  "en": "The CPU chart becomes a grid with one chart per logical processor"
+  "id": "9637d854",
+  "key": "Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer",
+  "tr": "Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer",
+  "en": "Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer"
  },
  {
   "id": "4160f8d9",
@@ -2439,7 +2439,7 @@
   "id": "d2f896e2",
   "key": "needs a driver, not read",
   "tr": "needs a driver, not read",
-  "en": "needs a driver, not read"
+  "en": "Not supported"
  },
  {
   "id": "2bc4ae35",
@@ -2469,7 +2469,7 @@
   "id": "28e5de0b",
   "key": "HyperTask never installs a driver, so these are left unread rather than guessed.",
   "tr": "HyperTask never installs a driver, so these are left unread rather than guessed.",
-  "en": "HyperTask never installs a driver, so these are left unread rather than guessed."
+  "en": "HyperTask has no driver support for these readings. Installing a driver will not enable them here."
  },
  {
   "id": "c1764459",
@@ -3070,5 +3070,89 @@
   "key": "{h} h",
   "tr": "{h} h",
   "en": "{h} h"
+ },
+ {
+  "id": "a05ebdad",
+  "key": "Camera and microphone",
+  "tr": "Camera and microphone",
+  "en": "Camera and microphone"
+ },
+ {
+  "id": "e74c7b6e",
+  "key": "Camera",
+  "tr": "Camera",
+  "en": "Camera"
+ },
+ {
+  "id": "c7f41969",
+  "key": "Microphone",
+  "tr": "Microphone",
+  "en": "Microphone"
+ },
+ {
+  "id": "7937da42",
+  "key": "Not in use",
+  "tr": "Not in use",
+  "en": "Not in use"
+ },
+ {
+  "id": "874ec34a",
+  "key": "Change graph to",
+  "tr": "Change graph to",
+  "en": "Change graph to"
+ },
+ {
+  "id": "3b3466d2",
+  "key": "Overall utilization",
+  "tr": "Overall utilization",
+  "en": "Overall utilization"
+ },
+ {
+  "id": "546d7ceb",
+  "key": "Task Manager and settings",
+  "tr": "Task Manager and settings",
+  "en": "Task Manager and settings"
+ },
+ {
+  "id": "12218855",
+  "key": "Search engine",
+  "tr": "Search engine",
+  "en": "Search engine"
+ },
+ {
+  "id": "ebf09124",
+  "key": "Use this engine to search online for processes, services and startup apps.",
+  "tr": "Use this engine to search online for processes, services and startup apps.",
+  "en": "Use this engine to search online for processes, services and startup apps."
+ },
+ {
+  "id": "2fad5dbb",
+  "key": "Bing",
+  "tr": "Bing",
+  "en": "Bing"
+ },
+ {
+  "id": "e3b85fa6",
+  "key": "Google",
+  "tr": "Google",
+  "en": "Google"
+ },
+ {
+  "id": "ff316727",
+  "key": "DuckDuckGo",
+  "tr": "DuckDuckGo",
+  "en": "DuckDuckGo"
+ },
+ {
+  "id": "71a7a4f3",
+  "key": "Custom URL",
+  "tr": "Custom URL",
+  "en": "Custom URL"
+ },
+ {
+  "id": "878d1ecf",
+  "key": "Use an HTTP or HTTPS address with {query} once after the site name.",
+  "tr": "Use an HTTP or HTTPS address with {query} once after the site name.",
+  "en": "Use an HTTP or HTTPS address with {query} once after the site name."
  }
 ]

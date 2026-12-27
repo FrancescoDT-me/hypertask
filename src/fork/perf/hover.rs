@@ -489,7 +489,7 @@ fn details(on: &Subject, f: Found, s: &PerfState, look: &Look) -> AnyElement {
 
 /// Every processor's load in that second, side by side; the one pointed at is framed and its number stands out.
 fn bars(on: &Subject, back: usize, s: &PerfState, pal: &Palette) -> Option<AnyElement> {
-    let cores = &s.histories.cores;
+    let cores = s.histories.fork.loads.cores();
     if cores.len() < 2 {
         return None;
     }

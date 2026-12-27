@@ -12,7 +12,7 @@ use windows::Win32::System::Performance::{
 use windows::core::{HSTRING, PCWSTR};
 
 use super::hover::ground;
-use super::{PerSample, WIDE_POINTS, at, highlight, newest};
+use super::{PerSample, WIDE_POINTS, at, drawable, highlight};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
 use crate::history::History;
@@ -117,7 +117,7 @@ impl Kernel {
         self.cores.get(i)
     }
 
-    /// The share `back` seconds before the newest, of one processor or of all.
+    /// The share `back` seconds before the drawable, of one processor or of all.
     pub fn share(&self, core: Option<usize>, back: usize) -> Option<f32> {
         at(core.map_or(Some(&self.total), |i| self.cores.get(i))?, back)
     }
@@ -127,7 +127,7 @@ impl Kernel {
 pub fn over_chart(span: usize, s: &PerfState, look: &Look) -> Option<AnyElement> {
     let data = &s.histories.fork;
     let view = data.kernel.view.get(data.shown, (span, data.anchor()), |_| {
-        let seconds = newest(&data.kernel.total, span, data.back());
+        let seconds = drawable(&data.kernel.total, span, data.back());
         seconds.last()?;
         let (values, bucket) = decimated(&seconds, WIDE_POINTS);
         Some(Arc::new(Series { values, max: 100., span, bucket }))

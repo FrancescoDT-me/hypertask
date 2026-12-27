@@ -1,13 +1,16 @@
 //! The Performance page: every device at once in a grid, each with its last minute as a large chart. A panel opens to
 //! full width with details on click and closes on a second click or Esc. Built only while the page is open.
 
+mod cores;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::chart::AreaChart;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -31,8 +34,10 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", Collapse, Some(CONTEXT))]);
 }
 
+#[derive(Clone)] // fork:
 pub struct PerfState<'a> {
     pub histories: &'a Histories, // fork: for `fork::perf`
+    pub window_width: f32,
     /// Each device's minute, built once per sample: the charts flow at up to 60 frames a second.
     pub readings: &'a HashMap<Device, Reading>,
     pub drawing: Drawing,
@@ -45,6 +50,8 @@ pub struct PerfState<'a> {
     pub hardware: Option<&'a Hardware>,
     pub snap: Option<&'a Snapshot>,
     pub expanded: Option<Device>,
+    pub logical_processors: bool,
+    pub core_charts: &'a [crate::history::CoreChart],
     /// How the wait for the first snapshot looks (`empty::layout`): nothing yet, a skeleton, or a stall.
     pub first_data: Body,
     /// Where the skeleton's sheen is, `None` with animations off.
@@ -140,11 +147,17 @@ pub struct MemoryChart {
     pub seconds: Arc<Vec<f32>>,
 }
 
+// A few seconds squeezed against an empty hour look frozen (#51). The oldest second is left of the span: it covers the
+// left edge while the line moves its step, as in the minute charts (`history::DRAWN`).
+pub(crate) fn focused_span(samples: usize) -> usize {
+    samples.saturating_sub(1).clamp(crate::history::POINTS, RETAINED)
+}
+
 impl MemoryChart {
     fn of(values: Vec<f32>, total: u64) -> MemoryChart {
         let (drawn, bucket) = decimated(&values, PANEL_WIDTH_PX);
         MemoryChart {
-            series: Arc::new(Series { values: drawn, max: total as f32, span: RETAINED, bucket }),
+            series: Arc::new(Series { values: drawn, max: total as f32, span: focused_span(values.len()), bucket }),
             seconds: Arc::new(values),
         }
     }
@@ -154,7 +167,7 @@ impl Hour {
     pub fn of(histories: &Histories, device: Device, gpu: Option<&Usage>) -> Option<Hour> {
         let load = histories.hour(device).map(|(values, top)| {
             let (drawn, bucket) = decimated(&values, PANEL_WIDTH_PX);
-            (Arc::new(Series { values: drawn, max: top, span: RETAINED, bucket }), Arc::new(values))
+            (Arc::new(Series { values: drawn, max: top, span: focused_span(values.len()), bucket }), Arc::new(values))
         });
         let memory = gpu.filter(|_| device == Device::Gpu).and_then(|u| {
             let h = histories.gpu_memory.get(u.adapter.as_deref()?)?;
@@ -570,6 +583,10 @@ fn memory_lines(u: &Usage, look: &Look) -> Vec<AnyElement> {
     ]
 }
 
+fn cpu_graphs() -> [(bool, &'static str); 2] {
+    [(false, text::overall_utilization()), (true, text::logical_processors())]
+}
+
 fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> AnyElement {
     let (drawing, first, sheen) = (s.drawing.clone(), &s.first_data, s.sheen);
     let pal = &look.palette;
@@ -589,7 +606,13 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
         pal.text_tertiary
     };
     let height = size.chart_height(expanded);
+    let cpu_open = expanded && device == Device::Cpu;
+    let logical = s.logical_processors;
     let body = match p.chart {
+        Some(_) if cpu_open && logical => {
+            let classes = s.hardware.map_or(&[][..], |h| h.cpu.core_classes.as_slice());
+            cores::grid(s.core_charts, classes, height, p.color, look)
+        }
         Some(series) => div()
             .h(px(height))
             .child(chart(drawing, ("perf-chart", device.id()), series, p.seconds, p.cache, p.fmt, p.color, pal))
@@ -643,6 +666,20 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
                         .child(p.value),
                 ),
         )
+        .when(cpu_open, |el| {
+            el.child(h_flex().flex_wrap().gap_1().children(cpu_graphs().into_iter().map(|(choice, label)| {
+                Button::new(("cpu-graph", usize::from(choice)))
+                    .small()
+                    .ghost()
+                    .label(label)
+                    .selected(logical == choice)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        // The card's own click would close the panel again (66).
+                        cx.stop_propagation();
+                        this.set_cpu_graph(choice, window, cx);
+                    }))
+            })))
+        })
         .child(body)
         .when_some(memory, |el, section| el.child(section))
         .when(expanded && !(p.details.is_empty() && memory_lines.is_empty()), |el| {
@@ -661,7 +698,20 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
         // a right click chooses the chart's size, for this card only
         .context_menu({
             let this = cx.entity().downgrade();
-            move |menu, _, _| {
+            move |menu, window, cx| {
+                let menu = if device == Device::Cpu {
+                    let this = this.clone();
+                    menu.submenu(text::change_graph_to(), window, cx, move |menu, _, _| {
+                        cpu_graphs().into_iter().fold(menu, |menu, (choice, label)| {
+                            let this = this.clone();
+                            menu.item(PopupMenuItem::new(label).checked(choice == logical).on_click(move |_, window, cx| {
+                                let _ = this.update(cx, |t, cx| t.set_cpu_graph(choice, window, cx));
+                            }))
+                        })
+                    }).separator()
+                } else {
+                    menu
+                };
                 ChartSize::ALL.iter().fold(menu.label(text::chart_size()), |menu, &choice| {
                     let this = this.clone();
                     menu.item(PopupMenuItem::new(choice.label()).checked(choice == size).on_click(move |_, _, cx| {
@@ -673,6 +723,15 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
         .into_any_element()
 }
 
+// Leave room for the sidebar and the gaps. A wide window can fit more cards under the open one (#49).
+fn closed_basis(size: ChartSize, width: f32, focused: bool) -> f32 {
+    if !focused || size == ChartSize::Large {
+        return size.basis();
+    }
+    let columns = ((width - 200.) / 360.).floor().clamp(2., 4.);
+    size.basis().min(1. / columns)
+}
+
 pub fn render(
     s: PerfState,
     look: &Look,
@@ -682,7 +741,9 @@ pub fn render(
     let fork_cards = crate::fork::perf::cards(&s, look, cx); // fork:
     let expanded = s.expanded;
     if let Some(page) = crate::fork::perf::page(&s, look, focus, cx) { return page; } // fork:
-    let panels = panels(&s, look);
+    let mut panels = panels(&s, look);
+    // Keep the selected device in view when the number of columns changes (#49).
+    panels.sort_by_key(|p| Some(p.device) != expanded);
     // Each card starts from its size's share of the row (two medium cards a row, as always) and grows into what its
     // row leaves: the GPU card, last and alone in its row, takes the whole of it, as it always did, and a row of
     // mixed sizes never ends in a hole. An open panel takes the whole row.
@@ -691,7 +752,7 @@ pub fn render(
         .map(|p| {
             let open = expanded == Some(p.device);
             let size = s.sizes.get(&p.device.key()).copied().unwrap_or_default();
-            let basis = if open { 1.0 } else { size.basis() };
+            let basis = if open { 1.0 } else { closed_basis(size, s.window_width, expanded.is_some()) };
             div()
                 .p_1()
                 .flex_basis(relative(basis))
@@ -705,7 +766,8 @@ pub fn render(
     // the whole machine's power, after the devices
     let mut items = items;
     // always the whole row: its legend and figures need the width
-    items.push({
+    let power_index = if expanded == Some(Device::Power) { 0 } else { items.len() };
+    items.insert(power_index, {
         let open = expanded == Some(Device::Power);
         div()
             .p_1()
@@ -714,7 +776,7 @@ pub fn render(
             .into_any_element()
     });
     div()
-        .id("performance")
+        .id(("performance", expanded.map_or(0, |d| d.id() + 1)))
         .key_context(CONTEXT)
         .track_focus(focus)
         .on_action(cx.listener(|this, _: &Collapse, _, cx| this.collapse_panel(cx)))
@@ -736,8 +798,21 @@ mod tests {
         let c = MemoryChart::of(vec![1.0e9, 2.0e9, 1.5e9], 16 * 1024 * 1024 * 1024);
         assert_eq!(c.series.max, 16.0 * 1024.0 * 1024.0 * 1024.0);
         assert_eq!(c.series.values, vec![1.0e9, 2.0e9, 1.5e9]);
-        assert_eq!((c.series.span, c.series.bucket), (RETAINED, 1));
+        assert_eq!((c.series.span, c.series.bucket), (POINTS, 1));
         assert_eq!(c.seconds.len(), 3);
+    }
+
+    #[test]
+    fn focused_cpu_uses_the_history_collected_so_far() {
+        let mut history = super::Histories::default();
+        for i in 1..=RETAINED + 1 {
+            history.cpu.push((i % 100) as f32);
+            if [1, POINTS, 90, RETAINED + 1].contains(&i) {
+                let hour = super::Hour::of(&history, super::Device::Cpu, None).unwrap();
+                assert_eq!(hour.series.unwrap().span, i.min(RETAINED).saturating_sub(1).max(POINTS));
+                assert_eq!(hour.seconds.unwrap().last(), Some(&((i % 100) as f32)));
+            }
+        }
     }
 
     #[test]
@@ -823,5 +898,14 @@ mod tests {
         let bucket_of = |drawn: &[f32]| drawn.iter().position(|v| *v == 500.0).unwrap();
         assert_eq!(bucket_of(&before), bucket_of(&after), "the spike's bucket moved");
         assert_eq!(before.len(), after.len());
+    }
+
+    #[test]
+    fn focusing_uses_spare_width_without_overriding_large_cards() {
+        use super::{ChartSize::*, closed_basis};
+        assert_eq!(closed_basis(Medium, 960., true), 0.5);
+        assert_eq!(closed_basis(Medium, 1920., true), 0.25);
+        assert_eq!(closed_basis(Medium, 1920., false), 0.5);
+        assert_eq!(closed_basis(Large, 1920., true), 1.);
     }
 }

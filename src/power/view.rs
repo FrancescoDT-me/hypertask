@@ -18,7 +18,7 @@ use crate::app::{Device, TaskManager};
 use crate::chart::flow::Drawing;
 use crate::chart::stacked::{StackCache, Stacked, decimated, stacked};
 use crate::format;
-use crate::history::{History, POINTS, RETAINED, nice_ceiling};
+use crate::history::{DRAWN, History, POINTS, nice_ceiling};
 use crate::look::Look;
 use crate::snapshot::Snapshot;
 use crate::text;
@@ -149,7 +149,7 @@ impl PowerPanel {
     pub fn rebuild(&mut self, open: bool) {
         let top = |peak: f32| nice_ceiling(peak as f64, FLOOR_W) as f32;
         self.minute = self.totals.last().map(|_| {
-            let bands: Vec<Vec<f32>> = self.groups.iter().map(|h| h.last_n(POINTS)).collect();
+            let bands: Vec<Vec<f32>> = self.groups.iter().map(|h| h.last_n(DRAWN)).collect();
             let peak = self.totals.last_n_max(POINTS);
             Arc::new(Stacked { bands, max: top(peak), span: POINTS, bucket: 1 })
         });
@@ -158,7 +158,7 @@ impl PowerPanel {
             let (drawn, bucket) = decimated(&bands, HOUR_WIDTH_PX);
             let seconds: Vec<f32> = self.totals.iter().collect();
             let peak = self.totals.max();
-            (Arc::new(Stacked { bands: drawn, max: top(peak), span: RETAINED, bucket }), Arc::new(seconds))
+            (Arc::new(Stacked { bands: drawn, max: top(peak), span: crate::perf::focused_span(seconds.len()), bucket }), Arc::new(seconds))
         });
         self.day_chart = (open && self.minute_now > 0).then(|| Arc::new(self.log.per_minute(self.minute_now, 24 * 60, plog::DC)));
     }

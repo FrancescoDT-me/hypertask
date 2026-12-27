@@ -14,7 +14,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::hover::{self, Chart, ground};
-use super::{PerSample, WIDE_POINTS, drawn, highlight, history, newest, over};
+use super::{PerSample, WIDE_POINTS, drawable, drawn, highlight, history, over};
 use crate::app::{Device, device_color, device_label};
 use crate::chart::flow::Drawing;
 use crate::chart::monotone::{Segment, monotone};
@@ -52,7 +52,7 @@ pub struct Pairs {
 struct View {
     first: Arc<Series>,
     second: Arc<Series>,
-    /// The newest of what is shown.
+    /// The drawable of what is shown.
     now: (f32, f32),
 }
 
@@ -101,7 +101,7 @@ pub fn chart(device: Device, span: usize, height: f32, s: &PerfState, look: &Loo
     let data = &s.histories.fork;
     let both = data.pairs.of.get(&device)?;
     let view = data.pairs.view.get(data.shown, (device, span, data.anchor()), |_| {
-        let [first, second] = [&both.first, &both.second].map(|h| newest(h, span, data.back()));
+        let [first, second] = [&both.first, &both.second].map(|h| drawable(h, span, data.back()));
         let now = first.last().copied().zip(second.last().copied())?;
         let max = ceiling(device, first.iter().chain(&second).copied().fold(0., f32::max));
         let series = |seconds: Vec<f32>| {

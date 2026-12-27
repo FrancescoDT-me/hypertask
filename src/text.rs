@@ -68,7 +68,7 @@ pub fn fork_cpu_cores() -> &'static str {
     t!("One chart per processor")
 }
 pub fn fork_cpu_cores_desc() -> &'static str {
-    t!("The CPU chart becomes a grid with one chart per logical processor")
+    t!("Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer")
 }
 pub fn fork_core_load(n: usize, load: &str) -> String {
     fill(t!("Processor {n}: {load}"), &[("n", &n.to_string()), ("load", load)])
@@ -410,6 +410,12 @@ pub fn no_data() -> &'static str {
 /// The header of a card's right-click menu, and its three sizes.
 pub fn chart_size() -> &'static str {
     t!("Chart size")
+}
+pub fn change_graph_to() -> &'static str {
+    t!("Change graph to")
+}
+pub fn overall_utilization() -> &'static str {
+    t!("Overall utilization")
 }
 pub fn chart_small() -> &'static str {
     t!("Small")
@@ -774,6 +780,30 @@ pub fn rules_failed(why: &str) -> String {
 }
 pub fn search_online() -> &'static str {
     t!("Search online")
+}
+pub fn task_manager_settings() -> &'static str {
+    t!("Task Manager and settings")
+}
+pub fn search_engine() -> &'static str {
+    t!("Search engine")
+}
+pub fn search_engine_explained() -> &'static str {
+    t!("Use this engine to search online for processes, services and startup apps.")
+}
+pub fn bing() -> &'static str {
+    t!("Bing")
+}
+pub fn google() -> &'static str {
+    t!("Google")
+}
+pub fn duckduckgo() -> &'static str {
+    t!("DuckDuckGo")
+}
+pub fn custom_url() -> &'static str {
+    t!("Custom URL")
+}
+pub fn search_url_hint() -> &'static str {
+    t!("Use an HTTP or HTTPS address with {query} once after the site name.")
 }
 pub fn properties() -> &'static str {
     t!("Properties")
@@ -1522,6 +1552,18 @@ pub fn sensor_watts_out(w: &str) -> String {
 }
 pub fn sensor_capacity_of(full: &str, design: &str) -> String {
     fill(t!("{full} of {design} mWh"), &[("full", full), ("design", design)])
+}
+pub fn sensor_camera_and_mic() -> &'static str {
+    t!("Camera and microphone")
+}
+pub fn sensor_camera() -> &'static str {
+    t!("Camera")
+}
+pub fn sensor_microphone() -> &'static str {
+    t!("Microphone")
+}
+pub fn sensor_not_in_use() -> &'static str {
+    t!("Not in use")
 }
 
 // Service start type

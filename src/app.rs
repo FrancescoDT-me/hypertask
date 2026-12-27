@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use gpui_kit::component::TitleBar;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 
 use crate::chart::flow::{ChartMode, Drawing, Flow, Frame};
@@ -266,6 +266,9 @@ pub struct TaskManager {
     expanded: Option<Device>,
     /// The opened panel's hour, built with the readings once per sample.
     hour: Option<perf::Hour>,
+    /// The CPU grid steps with the samples, never with the flowing chart's animation clock (66).
+    logical_processors: bool,
+    core_charts: Vec<crate::history::CoreChart>,
     /// The Power panel: the breakdown now, its history and its charts.
     power: crate::power::view::PowerPanel,
     perf_focus: FocusHandle,
@@ -277,6 +280,7 @@ pub struct TaskManager {
     /// The rail shows icons only, by the user's choice.
     rail_collapsed: bool,
     skip_end_confirm: bool,
+    search: crate::search::Settings,
     /// One focus target per rail entry, in `Page::ALL` order.
     rail_focus: Vec<FocusHandle>,
     /// Holding Ctrl pauses the pages.
@@ -302,9 +306,10 @@ pub struct TaskManager {
     _subs: Vec<Subscription>,
     /// HyperTask's Start menu shortcut and its key (issue 1); `None` until it has been read.
     shortcut: Option<crate::win::shortcut::State>,
-    /// The Task Manager replacement's state, read once in the background at start and after each toggle
-    /// (gelenmedya/hypertask#1): the registry is never read on the UI thread, let alone every frame.
+    /// Only the latest background read may update the Task Manager menu (40).
     replacement: Option<crate::win::replace::Replacement>,
+    replacement_read: Option<Task<()>>,
+    changing_replacement: bool,
 }
 
 impl TaskManager {
@@ -343,7 +348,8 @@ impl TaskManager {
         );
         let elevated = crate::win::shell::is_elevated();
         let inspector = (saved.inspector_open, saved.inspector_width.unwrap_or(crate::inspector::DEFAULT_WIDTH));
-        let columns = saved.columns.as_ref().map_or_else(ColumnSet::default, |k| ColumnSet::from_keys(k.iter().map(String::as_str)));
+        let mut columns = ColumnSet::from_keys(saved.columns.iter().flatten().map(String::as_str));
+        columns.restore_widths(&saved.column_widths);
         let processes = cx.new(|cx| ProcessesView::new(elevated, view, columns.clone(), inspector, window, cx));
         processes.update(cx, |p, cx| {
             p.set_skip_end_confirm(saved.skip_end_confirm);
@@ -378,18 +384,6 @@ impl TaskManager {
             }
             Some(Err(e)) => log::warn!("could not read the Start menu shortcut: {e:#}"),
             None => {}
-        })
-        .detach();
-
-        // the Task Manager replacement: read once in the background, kept in a field, never per frame
-        let replacement = crate::blocking::run("hypertask-ifeo-read", crate::win::replace::replacement);
-        cx.spawn(async move |this, cx| {
-            if let Some(r) = replacement.await {
-                let _ = this.update(cx, |this, cx| {
-                    this.replacement = Some(r);
-                    cx.notify();
-                });
-            }
         })
         .detach();
 
@@ -490,7 +484,11 @@ impl TaskManager {
         .detach();
 
         let subs = vec![
-            // the Processes view's mode or sort changed
+            // The pages know what to search for. The window keeps the user's choice of site (69).
+            cx.subscribe(&processes, |this, _, ev: &crate::search::Requested, _| this.search.open(&ev.0)),
+            cx.subscribe(&services, |this, _, ev: &crate::search::Requested, _| this.search.open(&ev.0)),
+            cx.subscribe(&startup, |this, _, ev: &crate::search::Requested, _| this.search.open(&ev.0)),
+            // the Processes view's mode, sort or columns changed
             cx.subscribe(&processes, |this, _, ev: &ViewChanged, cx| {
                 this.view = (ev.mode, ev.sort);
                 this.columns = ev.columns.clone();
@@ -515,7 +513,9 @@ impl TaskManager {
             }),
             // Ctrl released in another window is never seen here: the hold ends with the keyboard
             cx.observe_window_activation(window, |this, window, cx| {
-                if !window.is_window_active() && this.hold.lost_focus() && !this.frozen {
+                if window.is_window_active() {
+                    this.refresh_replacement(cx);
+                } else if this.hold.lost_focus() && !this.frozen {
                     this.set_paused(false, cx);
                 }
             }),
@@ -599,12 +599,15 @@ impl TaskManager {
             hot: Default::default(),
             expanded: None,
             hour: None,
+            logical_processors: saved.logical_processors,
+            core_charts: Vec::new(),
             power: Default::default(),
             perf_focus: cx.focus_handle(),
             paused: false,
             frozen: false,
             rail_collapsed: saved.rail_collapsed,
             skip_end_confirm: saved.skip_end_confirm,
+            search: saved.search,
             rail_focus: Page::ALL.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
             hold: HoldPause::default(),
             window_state: Some(window_state(window)),
@@ -619,8 +622,11 @@ impl TaskManager {
             wait_armed: false,
             shortcut: None,
             replacement: None,
+            replacement_read: None,
+            changing_replacement: false,
             _subs: subs,
         };
+        this.refresh_replacement(cx);
         // the charts show "—" from the first frame, before any snapshot
         this.rebuild_readings();
         // so the keys of the page act from the first moment
@@ -644,6 +650,10 @@ impl TaskManager {
             if paused {
                 // the charts stop where they are; what comes meanwhile is kept in the histories only
                 self.flow.freeze(Instant::now());
+                // The grid can be opened during a hold. Keep the same minute even if it was closed (66).
+                if self.core_charts.is_empty() {
+                    self.core_charts = self.histories.core_charts();
+                }
             } else {
                 self.flow.restart(Instant::now());
                 self.rebuild_readings();
@@ -787,6 +797,7 @@ impl TaskManager {
             self.page_in.set_target(1., self.ui_clock.now(), self.motion(cx));
         }
         self.page = page;
+        self.refresh_core_charts();
         self.services.update(cx, |s, cx| s.set_shown(page == Page::Services, cx));
         self.startup.update(cx, |s, cx| s.set_shown(page == Page::Startup, cx));
         self.sensors.update(cx, |s, cx| s.set_shown(page == Page::Sensors, cx));
@@ -936,6 +947,12 @@ impl TaskManager {
         cx.notify();
     }
 
+    pub fn set_search(&mut self, search: crate::search::Settings, cx: &mut Context<Self>) {
+        self.search = search;
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     pub fn toggle_skip_end_confirm(&mut self, cx: &mut Context<Self>) {
         self.skip_end_confirm = !self.skip_end_confirm;
         let skip = self.skip_end_confirm;
@@ -955,8 +972,11 @@ impl TaskManager {
             inspector_open: self.inspector.0,
             inspector_width: Some(self.inspector.1),
             columns: Some(self.columns.keys().into_iter().map(String::from).collect()),
+            column_widths: self.columns.saved_widths(),
             skip_end_confirm: self.skip_end_confirm,
+            search: self.search.clone(),
             gpu_tile_view: Some(self.gpu_view.key().into()),
+            logical_processors: self.logical_processors,
             // only the cards whose size was chosen: a new card, or one never touched, stays medium
             chart_sizes: Some(
                 self.chart_sizes
@@ -1012,6 +1032,32 @@ impl TaskManager {
             self.schedule_save(cx);
         }
         cx.notify();
+    }
+
+    pub fn set_cpu_graph(&mut self, logical: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.logical_processors != logical {
+            self.logical_processors = logical;
+            self.schedule_save(cx);
+        }
+        if crate::fork::perf::laid_out() { return cx.notify(); } // fork: its page shows the graph over any span
+        // Choosing a graph on the closed card opens it so the result is visible straight away (66).
+        if self.expanded != Some(Device::Cpu) {
+            self.toggle_panel(Device::Cpu, window, cx);
+        } else {
+            self.refresh_core_charts();
+            cx.notify();
+        }
+    }
+
+    fn refresh_core_charts(&mut self) {
+        if self.paused {
+            return;
+        }
+        if self.page == Page::Performance && self.expanded == Some(Device::Cpu) && self.logical_processors {
+            self.core_charts = self.histories.core_charts();
+        } else {
+            self.core_charts.clear();
+        }
     }
 
     /// A card's chart size, chosen from its right-click menu; kept for the next start.
@@ -1080,6 +1126,7 @@ impl TaskManager {
 
     pub fn toggle_panel(&mut self, device: Device, window: &mut Window, cx: &mut Context<Self>) {
         self.expanded = (self.expanded != Some(device)).then_some(device);
+        self.refresh_core_charts();
         self.hour = self.expanded.and_then(|d| perf::Hour::of(&self.histories, d, self.gpu_memory.as_ref()));
         self.power.rebuild(self.expanded == Some(Device::Power));
         // Esc closes the open panel: the page needs the keyboard focus for that
@@ -1089,6 +1136,7 @@ impl TaskManager {
 
     pub fn collapse_panel(&mut self, cx: &mut Context<Self>) {
         self.expanded = None;
+        self.refresh_core_charts();
         self.hour = None;
         self.power.rebuild(false);
         cx.notify();
@@ -1125,6 +1173,7 @@ impl TaskManager {
         self.histories.fork.show(); // fork:
         let devices = devices(self.last.as_deref());
         self.readings = devices.iter().map(|&d| (d, self.histories.reading(d))).collect();
+        self.refresh_core_charts();
         self.refresh_gpu_memory();
         self.power.rebuild(self.expanded == Some(Device::Power));
         // a disk taken out leaves its caches behind otherwise
@@ -1171,6 +1220,12 @@ impl TaskManager {
         cx.notify();
     }
 
+    fn open_search_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let owner = cx.entity().downgrade();
+        let dialog = cx.new(|cx| crate::search::SearchDialog::new(self.search.clone(), owner, window, cx));
+        window.open_dialog(cx, move |d, _, cx| d.bg(cx.theme().popover).title(text::search_engine()).w(px(440.)).child(dialog.clone()));
+    }
+
     /// The dialog that records the shortcut key, starting from the key the Start menu shortcut has now.
     pub fn open_shortcut_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let saved = match &self.shortcut {
@@ -1180,7 +1235,8 @@ impl TaskManager {
         let owner = cx.entity().downgrade();
         let dialog = cx.new(|cx| crate::shortcut::ShortcutDialog::new(saved, owner, cx));
         let content = dialog.clone();
-        window.open_dialog(cx, move |d, _, _| d.title(text::shortcut_key()).w(px(440.)).child(content.clone()));
+        // (on the menus' solid ground, as every dialog here: the window's own is see-through, 57)
+        window.open_dialog(cx, move |d, _, cx| d.bg(cx.theme().popover).title(text::shortcut_key()).w(px(440.)).child(content.clone()));
         // after the dialog has taken focus for itself, so the keys pressed next go to the recorder
         dialog.update(cx, |d, cx| d.focus(window, cx));
     }
@@ -1202,7 +1258,26 @@ impl TaskManager {
         .detach();
     }
 
-    /// The sidebar's Task Manager replacement row (gelenmedya/hypertask#1): confirms first, because the change
+    /// Another program can change what the taskbar opens while HyperTask is in the background (40).
+    fn refresh_replacement(&mut self, cx: &mut Context<Self>) {
+        // The permission prompt can bring us back before the helper has finished. Its own read follows the change.
+        if self.changing_replacement {
+            return;
+        }
+        let read = crate::blocking::run("hypertask-ifeo-read", crate::win::replace::replacement);
+        // Dropping the previous task stops a slower read from putting the old checkmark back.
+        self.replacement_read = Some(cx.spawn(async move |this, cx| {
+            let state = read.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.replacement != state {
+                    this.replacement = state;
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    /// The title bar's Task Manager replacement menu (gelenmedya/hypertask#1): confirms first, because the change
     /// is system-wide and needs administrator rights, then runs the elevated helper (`crate::elevate`) on a
     /// background thread and reports how it ended. The state shown comes from the field (`self.replacement`),
     /// re-read in the background after the toggle settles — a declined prompt or a refused write shows the
@@ -1226,11 +1301,12 @@ impl TaskManager {
         let ok_text = if enable { text::replace_task_manager() } else { text::restore_task_manager() }; // fork: Enter presses the lit button
         let ok = cx.focus_handle(); // fork: as above
         let focus = ok.clone(); // fork: as above
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let this = this.clone();
             let lang = lang.clone();
             let theme = theme.clone();
             alert
+                .bg(cx.theme().popover)
                 .title(title.clone())
                 .show_cancel(true)
                 .cancel_text(text::cancel())
@@ -1238,23 +1314,27 @@ impl TaskManager {
                 .on_ok(move |_, window, cx| {
                     let lang = lang.clone();
                     let theme = theme.clone();
-                    let job = crate::blocking::run("hypertask-replace", move || {
+                    let _ = this.update(cx, |this, cx| {
+                        this.replacement_read = None;
+                        this.replacement = None;
+                        this.changing_replacement = true;
+                        cx.notify();
                         let toggle = if enable { crate::elevate::Toggle::Replace } else { crate::elevate::Toggle::Restore };
-                        crate::elevate::run_toggle(toggle, Some(&lang), Some(&theme))
-                    });
-                    let _ = this.update(cx, |_this, cx| {
+                        let job = crate::blocking::run("hypertask-replace", move || {
+                            crate::elevate::run_toggle(toggle, Some(&lang), Some(&theme))
+                        });
                         cx.spawn_in(window, async move |this, cx| {
                             let outcome = job.await.unwrap_or(crate::elevate::Outcome::Declined);
                             // whatever the helper reported, read the registry's truth back in the background
                             let fresh = crate::blocking::run("hypertask-ifeo-read", crate::win::replace::replacement);
                             let state = fresh.await;
+                            let outcome = outcome.verified(toggle, state.as_ref());
                             let _ = cx.update(|window, cx| {
-                                if let Some(state) = state {
-                                    let _ = this.update(cx, |this, cx| {
-                                        this.replacement = Some(state);
-                                        cx.notify();
-                                    });
-                                }
+                                let _ = this.update(cx, |this, cx| {
+                                    this.changing_replacement = false;
+                                    this.replacement = state;
+                                    cx.notify();
+                                });
                                 match outcome {
                                     crate::elevate::Outcome::Done => {
                                         let note = if enable {
@@ -1384,11 +1464,12 @@ impl TaskManager {
         let this = cx.entity().downgrade();
         let replacement = self.replacement.clone();
         let skip_end_confirm = self.skip_end_confirm;
+        let engine = self.search.label();
         let task_manager = Button::new("task-manager-menu")
             .icon(Icon::new(IconName::Info).path("icons/app-window.svg"))
             .ghost()
             .small()
-            .tooltip(text::open_windows_task_manager())
+            .tooltip(text::task_manager_settings())
             .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                 use crate::win::replace::Replacement;
                 let replace_item = match &replacement {
@@ -1431,6 +1512,14 @@ impl TaskManager {
                     Some(item) => menu.item(item),
                     None => menu,
                 };
+                let search_item = PopupMenuItem::new(text::detail(text::search_engine(), engine))
+                    .icon(Icon::new(IconName::Search))
+                    .on_click({
+                        let this = this.clone();
+                        move |_, window, cx| {
+                            let _ = this.update(cx, |t, cx| t.open_search_dialog(window, cx));
+                        }
+                    });
                 let skip_item = PopupMenuItem::new(text::skip_end_confirm())
                     .checked(skip_end_confirm)
                     .on_click({
@@ -1439,7 +1528,7 @@ impl TaskManager {
                             let _ = this.update(cx, |t, cx| t.toggle_skip_end_confirm(cx));
                         }
                     });
-                menu.item(open_real).separator().item(skip_item)
+                menu.item(open_real).separator().item(search_item).item(skip_item)
             });
         let shortcut_tip: SharedString = match shortcut {
             Some(key) => text::shortcut_key_is(&key).into(),
@@ -1464,6 +1553,19 @@ impl TaskManager {
         let right = h_flex().occlude().gap_1().mr_2().child(task_manager).child(shortcut_button).children(elevate);
         h_flex().w_full().pr_1().justify_between().child(left).child(right).into_any_element()
     }
+}
+
+/// How wide the longest page name is in the font and size in use (the window's text is `text_sm`, 0.875 of a rem).
+fn widest_page_name(window: &Window, cx: &App) -> f32 {
+    let font = Font { family: cx.theme().font_family.clone(), ..window.text_style().font() };
+    Page::ALL
+        .into_iter()
+        .map(|page| {
+            let name = SharedString::from(page.label());
+            let run = TextRun { len: name.len(), font: font.clone(), color: black(), background_color: None, underline: None, strikethrough: None };
+            f32::from(window.text_system().shape_line(name, window.rem_size() * 0.875, &[run], None).width)
+        })
+        .fold(0., f32::max)
 }
 
 impl Render for TaskManager {
@@ -1560,6 +1662,7 @@ impl Render for TaskManager {
             Page::Performance => perf::render(
                 PerfState {
                     histories: &self.histories, // fork:
+                    window_width: f32::from(window.viewport_size().width),
                     readings: &self.readings,
                     drawing,
                     caches: &self.panel_caches,
@@ -1568,6 +1671,8 @@ impl Render for TaskManager {
                     hardware: self.hardware.as_deref(),
                     snap: self.last.as_deref(),
                     expanded: self.expanded,
+                    logical_processors: self.logical_processors,
+                    core_charts: &self.core_charts,
                     hour: self.hour.as_ref(),
                     sizes: &self.chart_sizes,
                     power: &self.power,
@@ -1588,7 +1693,7 @@ impl Render for TaskManager {
         let t = self.ui_clock.now();
         let toggle = width >= rail::COLLAPSE_BELOW;
         let wide = rail_mode == rail::Mode::Expanded;
-        self.rail_width.set_target(if wide { rail::EXPANDED } else { rail::COLLAPSED }, t, ui_animate);
+        self.rail_width.set_target(if wide { rail::expanded(widest_page_name(window, cx)) } else { rail::COLLAPSED }, t, ui_animate);
         self.rail_pill.set_target(rail::pill_top(page_index(self.page)), t, ui_animate);
         self.rail_turn.set_target(if wide { 0. } else { 1. }, t, ui_animate);
         if [&self.rail_width, &self.rail_pill, &self.rail_turn, &self.page_in].iter().any(|m| m.running(t)) {

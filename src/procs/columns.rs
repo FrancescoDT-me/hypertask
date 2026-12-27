@@ -2,6 +2,8 @@
 //! the rest are optional and come from the picker (the Columns button). The set is kept between runs, by the columns'
 //! saved names, so a name that is later reworded or translated still finds its column.
 
+use std::collections::{BTreeMap, HashMap};
+
 use super::model::SortKey;
 use crate::text;
 
@@ -143,26 +145,65 @@ impl Col {
 }
 
 /// The columns shown, in order. Always starts with the name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ColumnSet(Vec<Col>);
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnSet {
+    order: Vec<Col>,
+    /// A width belongs to the column even while it is hidden or after its header moves (31).
+    widths: HashMap<Col, f32>,
+}
 
 impl Default for ColumnSet {
     fn default() -> Self {
-        Self(Col::ALL.into_iter().filter(|c| c.default_on()).collect())
+        Self {
+            order: Col::ALL.into_iter().filter(|c| c.default_on()).collect(),
+            widths: HashMap::new(),
+        }
     }
 }
 
 impl ColumnSet {
     pub fn cols(&self) -> &[Col] {
-        &self.0
+        &self.order
     }
 
     pub fn contains(&self, c: Col) -> bool {
-        self.0.contains(&c)
+        self.order.contains(&c)
     }
 
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    pub fn width(&self, c: Col) -> f32 {
+        self.widths.get(&c).copied().unwrap_or_else(|| c.width())
+    }
+
+    fn set_width(&mut self, c: Col, width: f32) {
+        // The table's resize limits also keep a damaged file from hiding a column (31).
+        if width == c.width() || !(20.0..=1200.0).contains(&width) {
+            self.widths.remove(&c);
+        } else {
+            self.widths.insert(c, width);
+        }
+    }
+
+    /// A resize reports all visible widths, in the current order.
+    pub fn resized(&mut self, widths: impl IntoIterator<Item = f32>) {
+        for (i, width) in widths.into_iter().take(self.order.len()).enumerate() {
+            self.set_width(self.order[i], width);
+        }
+    }
+
+    pub fn restore_widths(&mut self, widths: &BTreeMap<String, f32>) {
+        for (key, &width) in widths {
+            if let Some(c) = Col::from_key(key) {
+                self.set_width(c, width);
+            }
+        }
+    }
+
+    pub fn saved_widths(&self) -> BTreeMap<String, f32> {
+        self.widths.iter().map(|(c, &w)| (c.key().to_string(), w)).collect()
     }
 
     /// From saved names. A name that is not a column (a file from a newer version) and a repeated one are dropped, the
@@ -179,38 +220,38 @@ impl ColumnSet {
         }
         cols.retain(|c| !c.pinned());
         cols.insert(0, Col::Name);
-        Self(cols)
+        Self { order: cols, widths: HashMap::new() }
     }
 
     /// The saved names, in order.
     pub fn keys(&self) -> Vec<&'static str> {
-        self.0.iter().map(|c| c.key()).collect()
+        self.order.iter().map(|c| c.key()).collect()
     }
 
     /// The set with `c` shown or hidden. A column turned on comes last; the name cannot be turned off.
     pub fn toggled(&self, c: Col) -> Self {
-        let mut cols = self.0.clone();
-        if let Some(at) = cols.iter().position(|x| *x == c) {
+        let mut next = self.clone();
+        if let Some(at) = next.order.iter().position(|x| *x == c) {
             if !c.pinned() {
-                cols.remove(at);
+                next.order.remove(at);
             }
         } else {
-            cols.push(c);
+            next.order.push(c);
         }
-        Self(cols)
+        next
     }
 
     /// The column at `from` moved to place `to` (by dragging its header). The name stays first, and no place is
     /// outside the table.
     pub fn moved(&self, from: usize, to: usize) -> Self {
-        let n = self.0.len();
+        let n = self.order.len();
         if from >= n || to >= n || from == to || from == 0 || to == 0 {
             return self.clone();
         }
-        let mut cols = self.0.clone();
-        let c = cols.remove(from);
-        cols.insert(to, c);
-        Self(cols)
+        let mut next = self.clone();
+        let c = next.order.remove(from);
+        next.order.insert(to, c);
+        next
     }
 }
 
@@ -223,6 +264,34 @@ mod tests {
         let d = ColumnSet::default();
         assert_eq!(d.keys(), ["name", "pid", "cpu", "mem", "io", "gpu", "net"]);
         assert!(d.is_default());
+    }
+
+    #[test]
+    fn widths_follow_the_columns_through_moves_and_the_picker() {
+        let mut set = ColumnSet::from_keys(["name", "pid", "cpu"]);
+        set.resized([310.5, 85., 125.]);
+        let mut moved = set.moved(2, 1);
+        assert_eq!(moved.width(Col::Cpu), 125.);
+        moved.resized([310.5, 140., 85.]);
+        let mut hidden = moved.toggled(Col::Cpu);
+        hidden.resized([310.5, 92.]);
+        let shown = hidden.toggled(Col::Cpu);
+        assert_eq!(shown.width(Col::Cpu), 140.);
+        assert_eq!(shown.width(Col::Pid), 92.);
+        assert_eq!(shown.width(Col::Name), 310.5);
+    }
+
+    #[test]
+    fn a_resize_alone_enables_reset_until_the_default_width_is_back() {
+        let mut set = ColumnSet::default();
+        let defaults: Vec<_> = set.cols().iter().copied().map(Col::width).collect();
+        let mut wider = defaults.clone();
+        wider[0] += 100.;
+        set.resized(wider);
+        assert!(!set.is_default());
+        assert_eq!(set.saved_widths().len(), 1);
+        set.resized(defaults);
+        assert!(set.is_default());
     }
 
     #[test]

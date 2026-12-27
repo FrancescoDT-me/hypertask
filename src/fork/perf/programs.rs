@@ -193,7 +193,7 @@ impl History {
         above.sort_unstable();
         let bucket = span.div_ceil(OPEN_POINTS);
         let end = self.seconds.len().saturating_sub(behind);
-        let seconds: Vec<&Second> = self.seconds.range(end.saturating_sub(span)..end).collect();
+        let seconds: Vec<&Second> = self.seconds.range(end.saturating_sub(span + 1)..end).collect();
         // counted from the newest second, as the original thins its hour; the mean of both edges
         let mut edges: Vec<(f32, f32)> = seconds
             .rchunks(bucket)
@@ -538,7 +538,7 @@ mod tests {
         assert!(v.edges.len() <= super::OPEN_POINTS);
         assert!(v.edges.len() * v.bucket >= RETAINED);
         assert!((v.edges[0].1 - v.edges[0].0 - 1.0).abs() < 0.01);
-        assert_eq!(h.view(60, 0, Some(0), &[Some(0)]).edges.len(), 60);
+        assert_eq!(h.view(60, 0, Some(0), &[Some(0)]).edges.len(), 61, "one more for the left edge");
         let bytes = RETAINED * (size_of::<Second>() + KEPT * size_of::<(u16, f32)>());
         assert!(bytes < 1024 * 1024, "{bytes} bytes for an hour");
     }

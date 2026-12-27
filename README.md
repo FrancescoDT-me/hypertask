@@ -75,8 +75,10 @@ CPU and 120 MB.
   process of that app — and within a second to running ones when a rule changes. Rule efficiency wins over a rule
   priority, since efficiency mode sets the idle class itself. Removing a rule does not undo what it already set on
   a running process.
-- Open file location, Search online (Bing, as Task Manager does) and the program file's Properties, from the context
-  menu.
+- Open file location, Search online and the program file's Properties from the context menu. To change where
+  **Search online** looks up processes, services and startup apps, open **Task Manager and settings** in the
+  title bar and choose **Search engine**. Pick Bing (the default), Google, DuckDuckGo or a custom web address
+  with `{query}` where the search terms go, such as `https://example.com/search?q={query}`.
 - "Who is using this file?" (context menu, for a program file) and dropping a file or folder onto the Processes
   tab both list, through the Restart Manager, the processes holding it open, without needing administrator
   rights; the dialog's End button ends the processes the user ticked, through the same guarded path as End
@@ -87,9 +89,10 @@ CPU and 120 MB.
 - The Columns button in the toolbar lists the columns with a tick on those shown: the seven Task Manager has (Name,
   PID, CPU, Memory, I/O, GPU, Network) and eight optional ones from the snapshot (Threads, Handles, Commit, Page file,
   Page faults, Disk read, Disk write, Priority; a program's row adds its processes up, and Priority shows "—" where they
-  differ). A column turned on comes last, and a header dragged to another place moves it; the name stays first. Reset
-  columns gives the seven back. The set and its order are kept (`procs/columns.rs`; a file with names it doesn't know,
-  or none at all, falls back, so an older or newer file never breaks the table). A sort by a column that is turned off
+  differ). A column turned on comes last, and dragging its header moves it. The name stays first. HyperTask remembers
+  the columns, their order and their widths between runs. A hidden column keeps its width. Reset columns restores the
+  seven columns in their original order and at their usual widths. If the settings file has no names HyperTask knows,
+  it uses the same seven (`procs/columns.rs`). A sort by a column that is turned off
   goes back to the name, so the arrow in the header always says how the rows are ordered. Every column sorts.
 - The Now strip above the table: CPU, memory, disk, network and GPU as five tiles, each with its figure, a line of what
   it means (the processor's speed, memory used of the total, ...), its last minute flowing behind the text and the top
@@ -170,6 +173,12 @@ speed, response time, capacity, type and whether Windows is on it — plus, when
 Healthy/Failing, temperature, percentage of rated endurance used and available spare (NVMe), or reallocated sectors
 (SMART). NVMe health is read only behind Microsoft's `stornvme` miniport; SMART for SATA drives needs administrator
 rights and shows when HyperTask runs elevated.
+
+Open the CPU panel and choose **Logical processors** to see the last minute of load on each processor. You can also
+right-click the CPU card and choose **Change graph to**. Each graph uses the same 0–100% scale and updates once a
+second. On hybrid CPUs, P marks performance cores, E efficiency cores and LP-E low-power efficiency cores. If Windows
+uses multiple processor groups, each label shows the group and processor number. Hold <kbd>Ctrl</kbd> to pause the
+graphs. HyperTask remembers the choice. **Overall utilization** is the default and always appears on the closed card.
 
 The numbers are the performance counters Windows' own Task Manager reads, all available without administrator rights
 (`src/win/pdh.rs`). Committed and cached memory come from `GetPerformanceInfo`. Disk and network charts scale to the

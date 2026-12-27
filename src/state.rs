@@ -53,10 +53,16 @@ pub struct State {
     pub inspector_width: Option<f32>,
     /// The Processes table's columns by their saved names, in order (`procs::columns`).
     pub columns: Option<Vec<String>>,
+    /// Only resized Processes columns, by saved name, in logical pixels (31).
+    pub column_widths: std::collections::BTreeMap<String, f32>,
     /// Skip the confirmation dialog before ending a task (issue 32).
     pub skip_end_confirm: bool,
+    /// One search engine for processes, services and startup apps (69).
+    pub search: crate::search::Settings,
     /// What the GPU tile of the Now strip shows (`gpumem::TileView::key`); `None`: the first view.
     pub gpu_tile_view: Option<String>,
+    /// The open CPU panel shows each logical processor instead of total load (66).
+    pub logical_processors: bool,
     /// Each Performance card's chart size (`perf::ChartSize::key`) by its device (`Device::key`); a card not named
     /// has the usual (medium) size.
     pub chart_sizes: Option<std::collections::BTreeMap<String, String>>,
@@ -87,8 +93,11 @@ impl State {
             inspector_open: field(map, "inspector_open"),
             inspector_width: field(map, "inspector_width"),
             columns: field(map, "columns"),
+            column_widths: field(map, "column_widths"),
             skip_end_confirm: field(map, "skip_end_confirm"),
+            search: field(map, "search"),
             gpu_tile_view: field(map, "gpu_tile_view"),
+            logical_processors: field(map, "logical_processors"),
             chart_sizes: field(map, "chart_sizes"),
         }
     }
@@ -185,8 +194,11 @@ mod tests {
             inspector_open: true,
             inspector_width: Some(412.5),
             columns: Some(vec!["name".into(), "cpu".into(), "threads".into()]),
+            column_widths: [("cpu".to_string(), 143.5)].into_iter().collect(),
             skip_end_confirm: true,
+            search: Default::default(),
             gpu_tile_view: Some("text".into()),
+            logical_processors: true,
             chart_sizes: Some([("cpu".to_string(), "large".to_string())].into_iter().collect()),
         };
         assert_eq!(State::parse(&s.to_json()), s);
@@ -208,6 +220,35 @@ mod tests {
         assert_eq!(mixed.columns, None);
         // an absent list gives the default columns
         assert!(ColumnSet::from_keys(State::default().columns.iter().flatten().map(String::as_str)).is_default());
+    }
+
+    #[test]
+    fn saved_widths_survive_a_restart_and_bad_widths_leave_other_settings_alone() {
+        use crate::procs::columns::{Col, ColumnSet};
+        let mut set = ColumnSet::from_keys(["name", "cpu", "threads"]);
+        set.resized([320., 140.5, 102.]);
+        let set = set.toggled(Col::Threads);
+        let state = State {
+            columns: Some(set.keys().into_iter().map(String::from).collect()),
+            column_widths: set.saved_widths(),
+            ..State::default()
+        };
+        let back = State::parse(&state.to_json());
+        let mut read = ColumnSet::from_keys(back.columns.iter().flatten().map(String::as_str));
+        read.restore_widths(&back.column_widths);
+        assert_eq!(read, set);
+        assert_eq!(read.toggled(Col::Threads).width(Col::Threads), 102.);
+
+        let odd = State::parse(r#"{"column_widths":{"name":0,"cpu":150,"pid":9999,"unknown":100}}"#);
+        let mut read = ColumnSet::default();
+        read.restore_widths(&odd.column_widths);
+        assert_eq!(read.saved_widths().len(), 1);
+        assert_eq!(read.width(Col::Cpu), 150.);
+        assert_eq!(read.width(Col::Name), Col::Name.width());
+        assert!(State::parse("{}").column_widths.is_empty());
+        let bad = State::parse(r#"{"column_widths":"wide","page":"services"}"#);
+        assert!(bad.column_widths.is_empty());
+        assert_eq!(bad.page.as_deref(), Some("services"));
     }
 
     #[test]
@@ -327,6 +368,15 @@ mod tests {
         assert_eq!((view(&odd), odd.page.as_deref()), (TileView::Memory, Some("services")));
         let bad = State::parse(r#"{"gpu_tile_view": 7, "page": "services"}"#);
         assert_eq!((bad.gpu_tile_view, bad.page.as_deref()), (None, Some("services")));
+    }
+
+    #[test]
+    fn only_a_saved_choice_opens_the_logical_processor_grid() {
+        assert!(!State::parse("{}").logical_processors);
+        let bad = State::parse(r#"{"logical_processors":"yes","page":"performance"}"#);
+        assert!(!bad.logical_processors);
+        assert_eq!(bad.page.as_deref(), Some("performance"));
+        assert!(State::parse(r#"{"logical_processors":true}"#).logical_processors);
     }
 
     #[test]

@@ -9,10 +9,9 @@ use std::time::Instant;
 
 use futures::StreamExt as _;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::DialogContent;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::table::{DataTable, TableEvent, TableState};
@@ -53,6 +52,8 @@ crate::actions!(
 );
 
 const CONTEXT: &str = "Processes";
+/// The table's header: tall enough for a load column's total above its name.
+const HEADER_H: Pixels = px(44.);
 /// The longest wait between two frames of the rows' movement.
 const FRAME: std::time::Duration = std::time::Duration::from_micros(16_667);
 /// Delete ends the selected process, but never while a text field has the keyboard: there it deletes a letter. (A
@@ -74,7 +75,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// The view mode or the sort changed: the window keeps them for the next start.
+/// The view mode, sort or columns changed: the window keeps them for the next start.
 pub struct ViewChanged {
     pub mode: ViewMode,
     pub sort: Sort,
@@ -95,6 +96,7 @@ impl EventEmitter<InspectorChanged> for ProcessesView {}
 pub struct OpenDevice(pub crate::app::Device);
 
 impl EventEmitter<OpenDevice> for ProcessesView {}
+impl EventEmitter<crate::search::Requested> for ProcessesView {}
 
 /// The toolbar's "Freeze all" was pressed: the window stops the numbers and the rows (true) or lets them go (false).
 pub struct FreezeAll(pub bool);
@@ -198,6 +200,11 @@ impl ProcessesView {
                 }
             }),
             cx.subscribe(&table, |_, table, ev: &TableEvent, cx| match ev {
+                // Sorting or picking columns rebuilds the headers from the delegate (31).
+                TableEvent::ColumnWidthsChanged(widths) => table.update(cx, |t, cx| {
+                    t.delegate_mut().columns.resized(widths.iter().copied().map(f32::from));
+                    cx.notify();
+                }),
                 // The table moved its own selected row: a click, or an arrow key. Following the selection's cursor
                 // (`sync_selection`, after a refresh) says the same thing and must not collapse a set of rows.
                 TableEvent::SelectRow(ix) => table.update(cx, |t, _| {
@@ -215,6 +222,9 @@ impl ProcessesView {
                     let in_set = d.selection.is_multi() && d.rows.get(*ix).is_some_and(|r| d.selection.contains(&r.key));
                     if !in_set && t.selected_row() != Some(*ix) {
                         t.set_selected_row(*ix, cx);
+                        // selecting a row forgets which one was right-clicked, and the menu, built after this, is
+                        // empty without it: the first right click only selected the row
+                        t.set_right_clicked_row(Some(*ix), cx);
                     }
                 }),
                 TableEvent::DoubleClickedRow(ix) => table.update(cx, |t, cx| {
@@ -657,10 +667,11 @@ impl ProcessesView {
         let this = cx.entity().downgrade();
         let ok = cx.focus_handle();
         let focus = ok.clone(); // fork: Enter presses the lit button
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let this = this.clone();
             let targets = targets.clone();
             alert
+                .bg(cx.theme().popover)
                 .title(title.clone())
                 .description(text::unsaved_data_lost())
                 .show_cancel(true)
@@ -799,8 +810,7 @@ impl ProcessesView {
             Some(f) => f,
             None => row.name.clone(),
         };
-        // fire and forget: the thread starts at once, and there is no answer to wait for
-        drop(crate::blocking::run("hypertask-search", move || crate::win::shell::search_online(&query)));
+        cx.emit(crate::search::Requested(query));
     }
 
     /// The program file's Properties sheet.
@@ -915,19 +925,21 @@ impl ProcessesView {
         let tickable = endable.clone();
         let title: SharedString = text::who_is_using().into();
         let this = cx.entity().downgrade();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let this = this.clone();
             let picked = picked.clone();
             let holders = holders.clone();
             alert
+                .bg(cx.theme().popover)
                 .title(title.clone())
                 .description(lines.clone())
                 .content({
                     let picked = picked.clone();
                     let labels = labels.clone();
                     let tickable = tickable.clone();
-                    move |_, _, _| {
-                        DialogContent::new()
+                    // the content handed over carries the dialog's own side paddings, a new one would have none
+                    move |content, _, _| {
+                        content
                             .gap_1()
                             .children(
                                 tickable
@@ -1114,9 +1126,9 @@ impl Render for ProcessesView {
             window.request_animation_frame();
         }
         let pal = self.look.map_or_else(|| Palette::dark(None), |l| l.palette);
+        let has_header = matches!(shape.body, Body::Data);
         let list: AnyElement = match shape.body {
-            // tall enough for a load column's total above its name
-            Body::Data => DataTable::new(&self.table).stripe(true).header_row_height(px(44.)).into_any_element(),
+            Body::Data => DataTable::new(&self.table).stripe(true).header_row_height(HEADER_H).into_any_element(),
             Body::Blank => div().size_full().into_any_element(),
             Body::Skeleton => crate::skeleton::rows(&pal, 14, crate::skeleton::phase_now(animate)),
             Body::Stalled | Body::Failed(_) => {
@@ -1349,36 +1361,14 @@ impl Render for ProcessesView {
                             .tooltip(text::details())
                             .on_click(cx.listener(move |this, _, window, cx| this.set_inspector(!drawer_open, window, cx))),
                     )
-                    .child({
-                        let this = cx.entity().downgrade();
+                    .child(
                         Button::new("columns")
                             .icon(Icon::new(IconName::Info).path("icons/columns-3.svg"))
                             .small()
                             .ghost()
                             .tooltip(text::columns_button())
-                            // every column with a tick on those shown; the name stays. Each pick closes the menu.
-                            .dropdown_menu(move |menu, _, _| {
-                                let menu = Col::ALL.iter().fold(menu, |menu: PopupMenu, c| {
-                                    let (this, c) = (this.clone(), *c);
-                                    menu.item(
-                                        PopupMenuItem::new(c.title())
-                                            .checked(columns.contains(c))
-                                            .disabled(c.pinned())
-                                            .on_click(move |_, _, cx| {
-                                                let _ = this.update(cx, |this, cx| this.toggle_column(c, cx));
-                                            }),
-                                    )
-                                });
-                                let this = this.clone();
-                                menu.separator().item(
-                                    PopupMenuItem::new(text::reset_columns()).disabled(columns.is_default()).on_click(
-                                        move |_, _, cx| {
-                                            let _ = this.update(cx, |this, cx| this.reset_columns(cx));
-                                        },
-                                    ),
-                                )
-                            })
-                    })
+                            .dropdown_menu(columns_menu(cx.entity().downgrade(), columns.clone())),
+                    )
                     .child(
                         // the secondary actions are icons with their names as tooltips (the user, 2026-12-18: the bar
                         // didn't fit unless the window was very wide); End task keeps its word
@@ -1468,6 +1458,21 @@ impl Render for ProcessesView {
                         this.table.update(cx, |t, _| t.delegate_mut().pointer_stirred());
                     }))
                     .child(list)
+                    // A right click on the header offers the Columns button's menu, as in Task Manager; the left one
+                    // sorts. The strip lies over the whole header, its paddings and sort arrows included, and lets
+                    // everything but the right click through to it.
+                    .when(has_header, |el| {
+                        el.child(
+                            div()
+                                .id("header-columns")
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .h(HEADER_H)
+                                .context_menu(columns_menu(cx.entity().downgrade(), columns)),
+                        )
+                    })
                     .when_some(drawn.flatten(), |el, (look, panel)| {
                         el.child(
                             div()
@@ -1513,6 +1518,31 @@ impl Render for ProcessesView {
                         )
                     }),
             )
+    }
+}
+
+/// The column picker: every column with a tick on those shown; the name stays. Each pick closes the menu.
+fn columns_menu(
+    view: WeakEntity<ProcessesView>,
+    columns: ColumnSet,
+) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+    move |menu, _, _| {
+        let menu = Col::ALL.iter().fold(menu, |menu: PopupMenu, c| {
+            let (view, c) = (view.clone(), *c);
+            menu.item(
+                PopupMenuItem::new(c.title()).checked(columns.contains(c)).disabled(c.pinned()).on_click(
+                    move |_, _, cx| {
+                        let _ = view.update(cx, |this, cx| this.toggle_column(c, cx));
+                    },
+                ),
+            )
+        });
+        let view = view.clone();
+        menu.separator().item(
+            PopupMenuItem::new(text::reset_columns()).disabled(columns.is_default()).on_click(move |_, _, cx| {
+                let _ = view.update(cx, |this, cx| this.reset_columns(cx));
+            }),
+        )
     }
 }
 

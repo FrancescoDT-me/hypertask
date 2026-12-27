@@ -22,8 +22,14 @@ pub struct Readings {
     nvapi: Vec<nvapi::Card>,
 }
 
-/// Adds the fork's readings to the original's. May block; off the window's thread.
-pub fn add(sensors: &mut Sensors) {
+/// The original's readings with the fork's. May block; off the window's thread.
+pub fn read() -> Sensors {
+    let mut sensors = crate::win::sensors::read();
+    add(&mut sensors);
+    sensors
+}
+
+fn add(sensors: &mut Sensors) {
     if !crate::win::appinfo::own_window_shown() {
         return;
     }
@@ -82,6 +88,11 @@ impl Readings {
         let fans = &self.machine()?.fans;
         let rows = fans.iter().enumerate().map(|(i, rpm)| line(p, text::fork_sensor_fan(i + 1), Some(format!("{rpm} RPM"))));
         (!fans.is_empty()).then(|| section(p, text::sensor_fans(), rows.collect()))
+    }
+
+    /// Whether nothing is left for that list.
+    pub fn all_read(&self) -> bool {
+        ![text::sensor_cpu_temp(), text::sensor_fans(), text::sensor_voltages()].iter().any(|w| self.unread(w))
     }
 
     /// Whether the page's "Not read" list still has to name `what`.

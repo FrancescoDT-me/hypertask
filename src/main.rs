@@ -28,6 +28,7 @@ mod motion;
 mod palette;
 mod perf;
 mod power;
+mod search;
 mod sensors;
 mod services;
 mod startup;

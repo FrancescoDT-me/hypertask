@@ -1,5 +1,5 @@
 //! "One chart per processor": the CPU chart as a grid with one small chart per logical processor, as Task Manager's
-//! "Logical processors" view. The histories are the original's (`Histories::cores`).
+//! "Logical processors" view.
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::hover::{Chart, Subject};
-use super::{Flag, OPEN_POINTS, active, highlight, kernel, limits, newest, over};
+use super::{Flag, OPEN_POINTS, active, drawable, highlight, kernel, limits, over};
 use crate::app::Device;
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
@@ -37,7 +37,7 @@ struct Cell {
     kernel: Option<(Arc<Series>, PathCache)>,
 }
 
-/// `back`: how many of the newest seconds are not shown. `kernel`: a processor's share of kernel time.
+/// `back`: how many of the drawable seconds are not shown. `kernel`: a processor's share of kernel time.
 fn build<'a>(
     cores: &[History],
     kernel: impl Fn(usize) -> Option<&'a History>,
@@ -50,10 +50,10 @@ fn build<'a>(
         .iter()
         .enumerate()
         .map(|(i, h)| {
-            let seconds = newest(h, span, back);
+            let seconds = drawable(h, span, back);
             let (values, bucket) = decimated(&seconds, OPEN_POINTS);
             let kernel = kernel(i).map(|h| {
-                let (values, bucket) = decimated(&newest(h, span, back), OPEN_POINTS);
+                let (values, bucket) = decimated(&drawable(h, span, back), OPEN_POINTS);
                 let cache = before(i).and_then(|c| c.kernel.as_ref()).map(|k| k.1.clone()).unwrap_or_default();
                 (Arc::new(Series { values, max: 100.0, span, bucket }), cache)
             });
@@ -79,7 +79,7 @@ fn columns(n: usize) -> usize {
 }
 
 pub fn body(original: AnyElement, span: usize, height: f32, s: &PerfState, look: &Look) -> AnyElement {
-    let cores = &s.histories.cores;
+    let cores = s.histories.fork.loads.cores();
     // the first pass has no per-processor figures: the original says how the wait goes
     if cores.is_empty() {
         return original;
@@ -176,7 +176,7 @@ mod tests {
         }
         let cores = vec![h.clone(), h];
         let minute = build(&cores, |_| None, POINTS, 0, None);
-        assert_eq!((minute.cells.len(), minute.cells[0].series.values.len()), (2, 60));
+        assert_eq!((minute.cells.len(), minute.cells[0].series.values.len()), (2, POINTS + 1));
         let hour = build(&cores, |i| cores.get(i), RETAINED, 0, Some(&minute));
         let s = &hour.cells[1].series;
         assert!(s.values.len() <= super::OPEN_POINTS && s.span == RETAINED);

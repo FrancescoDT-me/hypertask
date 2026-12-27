@@ -5,6 +5,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use gpui_kit::http_client::Url;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Diagnostics::Debug::DebugActiveProcessStop;
@@ -24,10 +25,40 @@ pub fn reveal(path: &Path) -> std::io::Result<()> {
         .map(|_| ())
 }
 
-/// Searches the web for `query` in the default browser, as Task Manager's "Search online" does (with Bing).
-pub fn search_online(query: &str) {
-    let url = format!("https://www.bing.com/search?q={}", encode_query(query));
-    let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+/// The search term may change the path, query or fragment, never the site or the program Windows opens (69).
+pub fn search_url(template: &str, query: &str) -> Option<Url> {
+    let (before, after) = template.split_once("{query}")?;
+    let (scheme, rest) = before.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    // Check the literal address before the URL parser can repair a missing host or treat a backslash as a slash.
+    let authority = &rest[..rest.find(['/', '?', '#'])?];
+    if authority.is_empty() || authority.contains('@') || authority.ends_with(':') {
+        return None;
+    }
+    for part in [before, after] {
+        if part.contains(['{', '}', '\\', '"', '<', '>', '|']) || part.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return None;
+        }
+        for escape in part.split('%').skip(1) {
+            if !escape.as_bytes().get(..2)?.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+        }
+    }
+    // Only a query parameter reads a plus as a space. A literal plus in the name is already %2B.
+    let mut term = encode_query(query);
+    if !before.contains('?') || before.contains('#') {
+        term = term.replace('+', "%20");
+    }
+    let url = Url::parse(&format!("{before}{term}{after}")).ok()?;
+    (url.has_host() && url.username().is_empty() && url.password().is_none()).then_some(url)
+}
+
+/// Opens a search address in the default browser.
+pub fn search_online(url: &Url) {
+    let wide: Vec<u16> = url.as_str().encode_utf16().chain(Some(0)).collect();
     unsafe {
         ShellExecuteW(None, w!("open"), PCWSTR(wide.as_ptr()), None, None, SW_SHOWNORMAL);
     }
@@ -253,6 +284,40 @@ mod tests {
     fn a_query_is_percent_encoded() {
         assert_eq!(encode_query("chrome.exe Google Chrome"), "chrome.exe+Google+Chrome");
         assert_eq!(encode_query("a&b=ц"), "a%26b%3D%D1%86");
+    }
+
+    #[test]
+    fn search_encodes_only_the_term_and_keeps_the_sites_parameters() {
+        let url = search_url("https://example.org/find?in=a%2Fb&q={query}&lang=en", "C++ &ц=#?%").unwrap();
+        assert_eq!(url.as_str(), "https://example.org/find?in=a%2Fb&q=C%2B%2B+%26%D1%86%3D%23%3F%25&lang=en");
+        let url = search_url("HTTP://localhost:8080/find/{query}?lang=en", "a b/c+").unwrap();
+        assert_eq!(url.as_str(), "http://localhost:8080/find/a%20b%2Fc%2B?lang=en");
+        let url = search_url("https://[::1]/?lang=en#find={query}", "a b+c").unwrap();
+        assert_eq!(url.as_str(), "https://[::1]/?lang=en#find=a%20b%2Bc");
+    }
+
+    #[test]
+    fn search_requires_one_placeholder_after_a_fixed_web_host() {
+        for template in [
+            "https://example.org/search",
+            "https://example.org/?q={query}&other={query}",
+            "https://example.org/?q={query}&other={unknown}",
+            "file:///search/{query}",
+            "javascript:search({query})",
+            "https:example.org/?q={query}",
+            "https:///{query}",
+            "https://{query}.example.org/",
+            "https://example.org:{query}/",
+            "https://user:pass@example.org/{query}",
+            "https://example.org:70000/{query}",
+            "https://example.org\\search/{query}",
+            "https://example.org/\0?q={query}",
+            "https://example.org/\n?q={query}",
+            "https://example.org/a b/{query}",
+            "https://example.org/%2{query}",
+        ] {
+            assert!(search_url(template, "test").is_none(), "{template:?}");
+        }
     }
 
     #[test]

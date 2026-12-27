@@ -303,6 +303,14 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
         })
     });
     let buttons = h_flex().gap_1().children(buttons.collect::<Vec<_>>());
+    // the original's two buttons over the open CPU card
+    let graphs = (device == Device::Cpu).then(|| {
+        let graph = |label: &'static str, logical: bool| {
+            let on = s.logical_processors == logical;
+            button(label, on).when(!on, |el| el.on_click(cx.listener(move |this, _, window, cx| this.set_cpu_graph(logical, window, cx))))
+        };
+        h_flex().gap_1().children([graph(text::overall_utilization(), false), graph(text::logical_processors(), true)])
+    });
     // Another device comes in as another page does, from a little below; another span takes the last one's place in a fade.
     // The first one drawn comes in with the page.
     let stage = &s.histories.fork.stage;
@@ -340,6 +348,7 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
                         .child(buttons),
                 ),
         )
+        .children(graphs)
         .child(div().opacity(turned.clamp(0., 1.)).child(body))
         // zoom and navigation
         .children(nav::bar(item.of, span, flowing, look))
@@ -354,22 +363,7 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
 
 /// The page's state with charts that don't flow.
 fn standing<'a>(s: &PerfState<'a>) -> PerfState<'a> {
-    PerfState {
-        histories: s.histories,
-        readings: s.readings,
-        drawing: Drawing { slide: 0., ..s.drawing.clone() },
-        caches: s.caches,
-        memory_caches: s.memory_caches,
-        gpu_memory: s.gpu_memory,
-        hardware: s.hardware,
-        snap: s.snap,
-        expanded: s.expanded,
-        first_data: s.first_data.clone(),
-        sheen: s.sheen,
-        hour: s.hour,
-        sizes: s.sizes,
-        power: s.power,
-    }
+    PerfState { drawing: Drawing { slide: 0., ..s.drawing.clone() }, ..s.clone() }
 }
 
 /// The device's chart as the original draws it, or its word that there is nothing to draw.

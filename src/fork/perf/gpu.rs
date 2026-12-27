@@ -24,12 +24,12 @@ use windows::Win32::Graphics::DXCore::{
 use windows::core::Interface as _;
 
 use super::hover::{Chart, Subject};
-use super::{Extra, Of, PerSample, WIDE_POINTS, engines, list, luid_in, newest, over, tooltip};
+use super::{Extra, Of, PerSample, WIDE_POINTS, drawable, engines, list, luid_in, open_span, over, tooltip};
 use crate::app::{Device, TaskManager, devices};
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::fork::config::{Flag, active};
 use crate::format;
-use crate::history::{Histories, History, POINTS, RETAINED};
+use crate::history::{Histories, History, POINTS};
 use crate::look::Look;
 use crate::perf::{PerfState, decimated, whole};
 use crate::procs::strip::{Hot, StripState, Tile};
@@ -247,9 +247,9 @@ impl Gpus {
         View {
             adapter: adapter.clone(),
             load: super::at(&card.load, behind),
-            minute: series(newest(&card.load, POINTS, behind), POINTS, 1),
+            minute: series(drawable(&card.load, POINTS, behind), POINTS, 1),
             hour: open.map(|span| {
-                let seconds = newest(&card.load, span, back);
+                let seconds = drawable(&card.load, span, back);
                 let (drawn, bucket) = decimated(&seconds, WIDE_POINTS);
                 (series(drawn, span, bucket), Arc::new(seconds))
             }),
@@ -291,7 +291,7 @@ fn memory(luid: u64, snap: &Snapshot) -> (u64, u64) {
 pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     let data = &s.histories.fork;
     let open = data.gpu.open(&data.gpu.adapters(), s.expanded);
-    let views = data.gpu.views(data.shown, open.map(|luid| (luid, RETAINED, None)), (data.behind(), data.back()));
+    let views = data.gpu.views(data.shown, open.map(|luid| (luid, open_span(Device::Gpu, s), None)), (data.behind(), data.back()));
     // two to a row after the other devices' panels, and the last one, alone in its row, takes the whole of it
     let before = devices(s.snap).iter().filter(|d| **d != Device::Gpu).count();
     let last_alone = (before + views.len()) % 2 == 1;
@@ -387,7 +387,7 @@ fn card(i: usize, v: &View, open: bool, s: &PerfState, look: &Look, cx: &mut Con
         )
         .child(div().h(px(if open { 200. } else { 120. })).child(chart(i, v, s, look)))
         // gpu engines
-        .children(open.then(|| engines::under(Of::Card(a.luid), &label(i, a), RETAINED, s, look)).flatten())
+        .children(open.then(|| engines::under(Of::Card(a.luid), &label(i, a), open_span(Device::Gpu, s), s, look)).flatten())
         .children(programs)
         .children(details.map(|(live, fixed)| {
             h_flex().flex_wrap().gap_x_6().gap_y_1().text_sm().text_color(pal.text_secondary).children(live.into_iter().chain(fixed))
@@ -412,10 +412,7 @@ fn chart(i: usize, v: &View, s: &PerfState, look: &Look) -> AnyElement {
         None => (v.minute.clone(), &v.minute.values[..]),
     };
     let (span, top) = (series.span, series.max);
-    let pad = span.saturating_sub(seconds.len());
-    let points: Vec<(usize, Option<f32>)> =
-        (0..span).map(|i| (i, i.checked_sub(pad).and_then(|j| seconds.get(j).copied()))).collect();
-    let hover = AreaChart::new(points)
+    let hover = AreaChart::new(crate::perf::padded(seconds, span))
         .id(("fork-gpu-chart", i))
         .x(move |d: &(usize, Option<f32>)| SharedString::from(text::seconds_ago(span - 1 - d.0)))
         .y(|d: &(usize, Option<f32>)| d.1.unwrap_or(0.0))

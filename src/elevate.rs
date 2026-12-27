@@ -78,6 +78,17 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// A successful helper exit alone cannot tell us what the taskbar will open (40).
+    pub fn verified(self, toggle: Toggle, state: Option<&crate::win::replace::Replacement>) -> Self {
+        use crate::win::replace::Replacement;
+        match (self, toggle, state) {
+            (Self::Done, Toggle::Replace, Some(Replacement::Ours { .. }))
+            | (Self::Done, Toggle::Restore, Some(Replacement::Windows)) => Self::Done,
+            (Self::Done, _, _) => Self::Refused,
+            _ => self,
+        }
+    }
+
     fn from_exit(code: u32) -> Outcome {
         match code {
             EXIT_OK => Outcome::Done,
@@ -157,6 +168,24 @@ mod tests {
             assert_eq!(run(Job::Toggle(Toggle::Replace)), EXIT_REFUSED);
             assert_eq!(run(Job::Toggle(Toggle::Restore)), EXIT_REFUSED);
             assert_eq!(run(Job::OpenTaskManager), EXIT_REFUSED);
+        }
+    }
+
+    #[test]
+    fn a_success_message_needs_the_requested_task_manager_to_be_active() {
+        use crate::win::replace::Replacement;
+        let ours = Replacement::Ours { path: "hypertask.exe".into() };
+        let other = Replacement::Other { value: "other.exe".into() };
+        let windows = Replacement::Windows;
+        assert_eq!(Outcome::Done.verified(Toggle::Replace, Some(&ours)), Outcome::Done);
+        assert_eq!(Outcome::Done.verified(Toggle::Restore, Some(&windows)), Outcome::Done);
+        assert_eq!(Outcome::Done.verified(Toggle::Replace, Some(&windows)), Outcome::Refused);
+        assert_eq!(Outcome::Done.verified(Toggle::Restore, Some(&ours)), Outcome::Refused);
+        for toggle in [Toggle::Replace, Toggle::Restore] {
+            assert_eq!(Outcome::Done.verified(toggle, Some(&other)), Outcome::Refused);
+            assert_eq!(Outcome::Done.verified(toggle, None), Outcome::Refused);
+            assert_eq!(Outcome::Declined.verified(toggle, Some(&windows)), Outcome::Declined);
+            assert_eq!(Outcome::Refused.verified(toggle, Some(&ours)), Outcome::Refused);
         }
     }
 

@@ -11,7 +11,7 @@ use gpui_kit::*;
 
 use super::hover::{self, Chart};
 use super::pairs::frame;
-use super::{Flag, OPEN_POINTS, Of, PerSample, active, luid_in, newest, over};
+use super::{Flag, OPEN_POINTS, Of, PerSample, active, drawable, luid_in, over};
 use crate::app::Device;
 use crate::chart::sparkline::{PathCache, Series, Shape, sparkline};
 use crate::format;
@@ -106,7 +106,7 @@ pub fn under(of: Of, title: &str, span: usize, s: &PerfState, look: &Look) -> Op
         histories
             .iter()
             .map(|h| {
-                let seconds = newest(h, span, data.back());
+                let seconds = drawable(h, span, data.back());
                 let (values, bucket) = decimated(&seconds, OPEN_POINTS);
                 (!values.is_empty()).then(|| Arc::new(Series { values, max: 100., span, bucket }))
             })

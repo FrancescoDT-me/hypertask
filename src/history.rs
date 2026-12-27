@@ -1,16 +1,20 @@
 //! The last hour of a metric, one point per collector pass, kept on the UI side so a chart never recomputes it.
 //! Charts show the last minute (`POINTS`); an expanded Performance panel shows the whole retained hour.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use crate::app::Device;
 use crate::chart::sparkline::Series;
 use crate::format;
 use crate::snapshot::Snapshot;
+use crate::win::pdh::CoreLoad;
 
 /// One minute at one snapshot a second: what the sidebar cards and the collapsed panels chart.
 pub const POINTS: usize = 60;
+/// What a flowing minute chart is given: one second more than it spans. Until the line has moved its step, that second
+/// covers the left edge, which otherwise stood empty for a moment after every sample (65).
+pub const DRAWN: usize = POINTS + 1;
 /// How many seconds of history are kept in memory: an hour per device (3600 `f32`, already nothing).
 pub const RETAINED: usize = 60 * 60;
 
@@ -83,6 +87,14 @@ pub struct Reading {
     pub fmt: fn(f32) -> String,
 }
 
+/// One logical processor's last minute, built once per sample while the grid is open (66).
+#[derive(Clone, Debug)]
+pub struct CoreChart {
+    pub group: u16,
+    pub index: u16,
+    pub series: Arc<Series>,
+}
+
 static EMPTY: History = History { points: VecDeque::new() };
 
 /// Every device's retained hour.
@@ -96,11 +108,10 @@ pub struct Histories {
     /// Bits per second, received + sent.
     pub net: History,
     pub gpu: History,
-    // The two below are drawn by the Performance rework (core tiles, per-adapter charts); they are kept from now on
-    // so those charts start with a full minute.
-    /// Each logical processor's load, in the order of `DeviceLoad::cores`.
-    #[allow(dead_code)]
-    pub cores: Vec<History>,
+    /// An index can repeat in another group, and a processor can go offline without the count changing (66).
+    cores: BTreeMap<(u16, u16), History>,
+    /// A pass without counters keeps the histories but has no current values to show.
+    cores_available: bool,
     /// Each network adapter's minute, by the counter's name for it.
     #[allow(dead_code)]
     pub nics: std::collections::HashMap<String, NicHistory>,
@@ -143,15 +154,7 @@ impl Histories {
         if let Some(v) = d.gpu {
             self.gpu.push(v);
         }
-        // a first pass has no per-core values yet; a changed core count (a core taken offline) starts the lists over
-        if !d.cores.is_empty() {
-            if self.cores.len() != d.cores.len() {
-                self.cores = vec![History::default(); d.cores.len()];
-            }
-            for (h, c) in self.cores.iter_mut().zip(&d.cores) {
-                h.push(c.load);
-            }
-        }
+        self.push_cores(&d.cores, &d.core_gaps);
         for nic in &d.nics {
             let h = self.nics.entry(nic.name.clone()).or_default();
             h.rx.push(nic.rx_bps.saturating_mul(8) as f32);
@@ -168,6 +171,32 @@ impl Histories {
         // counters at all keeps what there is, as the other lists do
         if !d.gpu_memory.is_empty() {
             self.gpu_memory.retain(|a, _| d.gpu_memory.iter().any(|m| m.adapter == *a));
+        }
+    }
+
+    fn push_cores(&mut self, loads: &[CoreLoad], gaps: &[(u16, u16)]) {
+        let readings = loads
+            .iter()
+            .filter(|c| (0.0..=100.0).contains(&c.load))
+            .map(|c| ((c.group, c.index), c.load));
+        self.cores_available = readings.clone().next().is_some();
+        if !self.cores_available {
+            return;
+        }
+        // A missing second takes its own space in the minute. Dropping its key would erase the whole
+        // history and move every following tile. The renderer leaves a non-finite column blank (66).
+        let readings = readings.chain(gaps.iter().map(|&key| (key, f32::NAN)));
+        // PDH normally returns the same processors in order. Append in place without allocating a map every second (66).
+        if self.cores.keys().copied().eq(readings.clone().map(|(key, _)| key)) {
+            for (h, (_, load)) in self.cores.values_mut().zip(readings) {
+                h.push(load);
+            }
+        } else {
+            let current: BTreeMap<_, _> = readings.collect();
+            self.cores.retain(|key, _| current.contains_key(key));
+            for (key, load) in current {
+                self.cores.entry(key).or_default().push(load);
+            }
         }
     }
 
@@ -200,9 +229,25 @@ impl Histories {
         let (h, fmt, top) = self.scaled(device, |h| h.last_n_max(POINTS));
         Reading {
             value: h.last().map_or_else(|| crate::text::NO_VALUE.into(), fmt),
-            chart: h.last().is_some().then(|| Arc::new(Series { values: h.last_n(POINTS), max: top, span: POINTS, bucket: 1 })),
+            chart: h.last().is_some().then(|| Arc::new(Series { values: h.last_n(DRAWN), max: top, span: POINTS, bucket: 1 })),
             fmt,
         }
+    }
+
+    /// Each processor still listed by Windows gets a tile. The grid steps once a second, so it needs no
+    /// extra point for the sliding left edge (66).
+    pub fn core_charts(&self) -> Vec<CoreChart> {
+        if !self.cores_available {
+            return Vec::new();
+        }
+        self.cores
+            .iter()
+            .map(|(&(group, index), h)| CoreChart {
+                group,
+                index,
+                series: Arc::new(Series { values: h.last_n(POINTS), max: 100.0, span: POINTS, bucket: 1 }),
+            })
+            .collect()
     }
 
     /// Every retained point with the hour's own scale, for a panel opened full width; `None` while the device has
@@ -239,8 +284,9 @@ mod tests {
         }
         let r = hs.reading(Device::Cpu);
         let minute = r.chart.unwrap().values.clone();
-        assert_eq!(minute.len(), POINTS);
-        assert_eq!(minute[0], 30.0);
+        // the minute, and the second that is just leaving on the left
+        assert_eq!(minute.len(), DRAWN);
+        assert_eq!(minute[0], 29.0);
         let (hour, _) = hs.hour(Device::Cpu).unwrap();
         assert_eq!(hour.len(), 90);
         assert_eq!(hour[0], 0.0);
@@ -330,7 +376,7 @@ mod tests {
             ..Default::default()
         }));
         assert_eq!(h.cores.len(), 2);
-        assert_eq!(h.cores[1].last(), Some(20.0));
+        assert_eq!(h.cores[&(0, 1)].last(), Some(20.0));
         // bits per second
         assert_eq!(h.nics["Wi-Fi"].rx.last(), Some(800.0));
         assert_eq!(h.nics["Wi-Fi"].tx.last(), Some(400.0));
@@ -339,7 +385,7 @@ mod tests {
         // a pass without per-core values keeps the lists; an adapter that is gone leaves
         h.push(&snapshot_with(DeviceLoad { nics: vec![nic("Wi-Fi", 0, 0)], ..Default::default() }));
         assert_eq!(h.cores.len(), 2);
-        assert_eq!(h.cores[0].iter().count(), 1);
+        assert_eq!(h.cores[&(0, 0)].iter().count(), 1);
         assert_eq!(h.nics.len(), 1);
         assert_eq!(h.nics["Wi-Fi"].rx.iter().count(), 2);
         // an adapter that is gone leaves the memory lists; a pass without memory counters keeps them
@@ -351,9 +397,82 @@ mod tests {
         assert_eq!(h.gpu_memory["a"].dedicated.iter().count(), 2);
         h.push(&snapshot_with(DeviceLoad::default()));
         assert_eq!(h.gpu_memory.len(), 1);
-        // a changed core count starts over
+        // a processor taken offline leaves the list
         h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 1.0)], ..Default::default() }));
         assert_eq!(h.cores.len(), 1);
+    }
+
+    #[test]
+    fn core_charts_follow_the_processor_across_groups_and_changes_in_the_list() {
+        use crate::win::pdh::DeviceLoad;
+        let core = |group, index, load| CoreLoad { group, index, load };
+        let mut h = Histories::default();
+        let first = vec![core(1, 2, 40.), core(0, 2, 70.)];
+        h.push(&snapshot_with(DeviceLoad { cores: first, ..Default::default() }));
+        let frozen = h.core_charts();
+        let next = vec![core(0, 10, 23.), core(1, 2, 50.)];
+        h.push(&snapshot_with(DeviceLoad { cores: next, ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts.iter().map(|c| (c.group, c.index)).collect::<Vec<_>>(), [(0, 10), (1, 2)]);
+        assert_eq!(charts[0].series.values, [23.]);
+        assert_eq!(charts[1].series.values, [40., 50.]);
+        assert_eq!(frozen[0].series.values, [70.]);
+        assert_eq!(frozen[1].series.values, [40.]);
+    }
+
+    #[test]
+    fn a_counter_gap_keeps_the_tile_and_its_history_until_the_processor_leaves() {
+        use crate::win::pdh::DeviceLoad;
+        let core = |index, load| CoreLoad { group: 0, index, load };
+        let mut h = Histories::default();
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 10.), core(1, 20.)], ..Default::default() }));
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(1, 30.)], core_gaps: vec![(0, 0)], ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts.len(), 2);
+        assert_eq!(charts[0].index, 0);
+        assert_eq!(charts[0].series.values[0], 10.);
+        assert!(charts[0].series.values[1].is_nan());
+        assert_eq!(charts[1].series.values, [20., 30.]);
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 40.)], ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts.len(), 1);
+        assert_eq!(charts[0].series.values.len(), 3);
+        assert_eq!(charts[0].series.values[2], 40.);
+    }
+
+    #[test]
+    fn a_wholly_unavailable_sample_hides_the_grid_and_preserves_previous_readings() {
+        use crate::win::pdh::DeviceLoad;
+        let core = |index, load| CoreLoad { group: 0, index, load };
+        let mut h = Histories::default();
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 10.), core(1, 20.)], ..Default::default() }));
+        h.push(&snapshot_with(DeviceLoad { core_gaps: vec![(0, 0), (0, 1)], ..Default::default() }));
+        assert!(h.core_charts().is_empty());
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 0.), core(1, 30.)], ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts[0].series.values, [10., 0.]);
+        assert_eq!(charts[1].series.values, [20., 30.]);
+    }
+
+    #[test]
+    fn core_charts_keep_a_minute_on_one_scale_and_skip_missing_readings() {
+        use crate::win::pdh::DeviceLoad;
+        let core = |load| CoreLoad { group: 0, index: 0, load };
+        let mut h = Histories::default();
+        for i in 0..=POINTS {
+            h.push(&snapshot_with(DeviceLoad { cores: vec![core(i as f32)], ..Default::default() }));
+        }
+        for loads in [vec![], vec![core(f32::NAN), core(f32::INFINITY), core(-1.), core(101.)]] {
+            h.push(&snapshot_with(DeviceLoad { cores: loads, ..Default::default() }));
+            assert!(h.core_charts().is_empty());
+        }
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(100.)], ..Default::default() }));
+        let charts = h.core_charts();
+        let series = &charts[0].series;
+        assert_eq!((series.max, series.span, series.bucket), (100., POINTS, 1));
+        assert_eq!(series.values.len(), POINTS);
+        assert_eq!(series.values.first(), Some(&2.));
+        assert_eq!(series.values.last(), Some(&100.));
     }
 
     #[test]

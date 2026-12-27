@@ -16,7 +16,7 @@ use crate::fork::config::{Flag, active};
 use crate::history::{Histories, History, NET_FLOOR, POINTS, RETAINED, nice_ceiling};
 use crate::look::Look;
 use crate::look::palette::Palette;
-use crate::perf::{ChartSize, PerfState, decimated};
+use crate::perf::{ChartSize, PerfState, decimated, focused_span};
 use crate::procs::strip::StripState;
 use crate::snapshot::{ProcInfo, Snapshot};
 
@@ -27,6 +27,8 @@ pub use limits::watches;
 mod stage;
 // one chart per processor
 mod cores;
+// one chart per processor, details under the pointer
+mod loads;
 // memory by program
 mod programs;
 // memory composition
@@ -112,6 +114,8 @@ pub struct Data {
     drawn: Rc<RefCell<Option<Pick>>>,
     // one chart per processor
     cores: PerSample<(usize, Option<usize>), cores::View>,
+    // one chart per processor, details under the pointer
+    loads: loads::Loads,
     // memory by program
     programs: programs::Programs,
     // separate graphics cards
@@ -148,6 +152,8 @@ impl Data {
     /// Every snapshot, also while the pages are paused: the histories have no hole.
     pub fn push(&mut self, snap: &Snapshot) {
         self.pushed += 1;
+        // one chart per processor, details under the pointer
+        self.loads.push(snap);
         // details under the pointer
         self.past.push(active(Flag::HoverCards), snap);
         // memory by program
@@ -238,6 +244,23 @@ fn newest(h: &History, n: usize, behind: usize) -> Vec<f32> {
     points
 }
 
+/// `newest`, for a line over `span` seconds: one more, which covers the left edge while the line moves its step, as in
+/// the original's charts (`history::DRAWN`).
+fn drawable(h: &History, span: usize, behind: usize) -> Vec<f32> {
+    newest(h, span + 1, behind)
+}
+
+/// How many seconds an open panel of the original's grid spans: what there is of the hour, as its own chart
+/// (`perf::focused_span`), and never the closed panel's minute.
+fn open_span(device: Device, s: &PerfState) -> usize {
+    let own = s.hour.filter(|h| h.device == device).and_then(|h| h.series.as_ref()).map(|c| c.span);
+    let samples = match device {
+        Device::Power => s.power.totals.iter().size_hint().0.saturating_sub(s.histories.fork.behind()),
+        _ => s.histories.fork.pushed_shown,
+    };
+    own.unwrap_or_else(|| focused_span(samples)).max(POINTS + 1)
+}
+
 /// The point `back` before the newest.
 fn at(h: &History, back: usize) -> Option<f32> {
     let points = h.iter();
@@ -269,7 +292,7 @@ fn drawn(device: Device, span: usize, s: &PerfState) -> Option<Drawn> {
         return s.hour.filter(|h| h.device == device).and_then(|h| Some((h.series.clone()?, h.seconds.clone())));
     }
     let drawn = data.window.get(data.shown, (device, span, data.anchor()), |_| {
-        let seconds = newest(history(device, s.histories)?, span, data.back());
+        let seconds = drawable(history(device, s.histories)?, span, data.back());
         // as `Histories::hour`: a rate's scale is that of the points shown
         let peak = seconds.iter().copied().reduce(f32::max)?;
         let max = if device == Device::Network { nice_ceiling(peak.into(), NET_FLOOR) as f32 } else { 100. };
@@ -429,7 +452,7 @@ pub fn cards(s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<A
 
 /// The body of a device's panel in the original's grid: `original` as it came, or what the options make of it.
 pub fn body(original: AnyElement, device: Device, open: bool, s: &PerfState, look: &Look) -> AnyElement {
-    let span = if open { RETAINED } else { POINTS };
+    let span = if open { open_span(device, s) } else { POINTS };
     let chart = chart_body(original, device, span, None, open && has_list(), s, look);
     // gpu engines
     let engines = (open && device == Device::Gpu).then(|| engines::under(Of::Device(device), &device_label(device, s.snap), span, s, look));
@@ -463,13 +486,15 @@ fn chart_body(
     let memory_height = &s.histories.fork.memory_height;
     let hour = span != POINTS;
     match device {
-        // one chart per processor
-        Device::Cpu if active(Flag::CpuCores) => {
+        // One chart per processor, when the page's buttons ask for them. The layout is ours, and so is its grid.
+        Device::Cpu if s.logical_processors && (active(Flag::CpuCores) || height.is_some()) => {
             // as high as the size chosen for the card; at the usual one also as the memory's panel beside it
             let size = s.sizes.get(&device.key()).copied().unwrap_or_default();
             let beside = if hour || size != ChartSize::Medium { 0. } else { memory_height.get() };
             cores::body(original, span, height.unwrap_or(size.chart_height(hour).max(beside)), s, look)
         }
+        // the original's own grid: nothing of ours fits over it
+        Device::Cpu if s.logical_processors && hour => original,
         // kernel time
         Device::Cpu if active(Flag::KernelTime) => {
             let chart = div().relative().child(original).children(kernel::over_chart(span, s, look)).into_any_element();
@@ -520,6 +545,11 @@ fn under(chart: AnyElement, over: Option<AnyElement>) -> AnyElement {
 }
 
 // task manager layout
+/// Whether the page is ours: the original's choice of the CPU's graph then opens no panel (`TaskManager::set_cpu_graph`).
+pub fn laid_out() -> bool {
+    active(Flag::TaskManagerLayout)
+}
+
 /// The whole page, when an option draws it its own way.
 pub fn page(s: &PerfState, look: &Look, focus: &FocusHandle, cx: &mut Context<crate::app::TaskManager>) -> Option<AnyElement> {
     (active(Flag::TaskManagerLayout) && s.snap.is_some()).then(|| layout::page(s, look, focus, cx))

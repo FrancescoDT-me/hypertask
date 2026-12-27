@@ -2,7 +2,7 @@
 //! places: the name and the figure, the chart, the figures as tiles, and the components as the list of programs is. In
 //! the original's grid the card stays the original's, with what the options add lying over its charts.
 //!
-//! The chart's bands carry their names, at their newest end: their colours alone would not tell them apart.
+//! The chart's bands carry their names, at their drawable end: their colours alone would not tell them apart.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -16,13 +16,13 @@ use gpui_kit::*;
 use super::hover::{self, ground};
 use super::stage::Key;
 use super::top::{self, Column, ROW, Sort};
-use super::{Flag, Of, PerSample, Pick, WIDE_POINTS, active, facts, newest};
+use super::{Flag, Of, PerSample, Pick, WIDE_POINTS, active, drawable, facts, open_span};
 use crate::app::{Device, device_label};
 use crate::chart::sparkline::Series;
 use crate::chart::stacked::{self, StackCache, Stacked};
 use crate::empty;
 use crate::format;
-use crate::history::{POINTS, RETAINED, nice_ceiling};
+use crate::history::{POINTS, nice_ceiling};
 use crate::look::Look;
 use crate::motion::springs;
 use crate::perf::PerfState;
@@ -89,9 +89,9 @@ fn drawn(span: usize, s: &PerfState) -> Rc<Option<Drawn>> {
 }
 
 fn build(span: usize, back: usize, s: &PerfState) -> Option<Drawn> {
-    let seconds = newest(&s.power.totals, span, back);
+    let seconds = drawable(&s.power.totals, span, back);
     let peak = seconds.iter().copied().reduce(f32::max)?;
-    let bands: Vec<Vec<f32>> = s.power.groups.iter().map(|h| newest(h, span, back)).collect();
+    let bands: Vec<Vec<f32>> = s.power.groups.iter().map(|h| drawable(h, span, back)).collect();
     let (bands, bucket) = stacked::decimated(&bands, WIDE_POINTS);
     let max = nice_ceiling(peak.into(), FLOOR) as f32;
     let stacked = Stacked { bands, max, span, bucket };
@@ -201,7 +201,7 @@ pub fn over_card(s: &PerfState, look: &Look) {
         return;
     }
     let open = s.expanded == Some(Device::Power);
-    let (span, height) = if open { (RETAINED, 200.) } else { (POINTS, 120.) };
+    let (span, height) = if open { (open_span(Device::Power, s), 200.) } else { (POINTS, 120.) };
     let day = if open { day(s) } else { None };
     s.power.fork.replace([over(span, height, s, look), day.and_then(|d| over_day(&d, s, look))]);
 }
