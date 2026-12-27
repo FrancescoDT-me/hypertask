@@ -1224,7 +1224,9 @@ impl TaskManager {
     fn open_search_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let owner = cx.entity().downgrade();
         let dialog = cx.new(|cx| crate::search::SearchDialog::new(self.search.clone(), owner, window, cx));
+        let save = dialog.read(cx).save_button.clone(); // fork: Enter presses the lit button
         window.open_dialog(cx, move |d, _, cx| d.bg(cx.theme().popover).title(text::search_engine()).w(px(440.)).child(dialog.clone()));
+        save.focus(window, cx); // fork: as above
     }
 
     /// The dialog that records the shortcut key, starting from the key the Start menu shortcut has now.

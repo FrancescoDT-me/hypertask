@@ -110,7 +110,9 @@ impl Render for ShortcutDialog {
         let shown = self.picked.or(self.saved);
         let focused = self.focus.is_focused(window);
         let can_save = !self.busy && self.picked.is_some_and(|k| Some(k) != self.saved);
+        let owner = cx.entity().downgrade(); // fork: for Enter on Remove
         v_flex()
+            .when(can_save, |el| el.on_action(cx.listener(|this, _: &gpui_kit::component::dialog::Confirm, window, cx| this.save(window, cx)))) // fork: Enter saves, as the lit button
             .gap_3()
             .child(div().text_sm().text_color(theme.muted_foreground).child(text::shortcut_explained()))
             .child(
@@ -139,18 +141,22 @@ impl Render for ShortcutDialog {
                     .justify_end()
                     .when(self.saved.is_some(), |el| {
                         el.child(
+                            crate::fork::dialog::enter( // fork: Enter presses it
                             Button::new("shortcut-remove")
                                 .label(text::remove())
                                 .ghost()
                                 .disabled(self.busy)
                                 .on_click(cx.listener(|this, _, window, cx| this.remove(window, cx))),
+                            move |window, cx| drop(owner.update(cx, |this, cx| if !this.busy { this.remove(window, cx) }))) // fork: as above
                         )
                     })
                     .child(div().flex_1())
                     .child(
+                        crate::fork::dialog::enter( // fork: Enter presses it
                         Button::new("shortcut-cancel")
                             .label(text::cancel())
                             .on_click(|_, window, cx| window.close_dialog(cx)),
+                        |window, cx| window.close_dialog(cx)) // fork: as above
                     )
                     .child(
                         Button::new("shortcut-save")

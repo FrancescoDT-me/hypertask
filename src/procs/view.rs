@@ -925,6 +925,8 @@ impl ProcessesView {
         let tickable = endable.clone();
         let title: SharedString = text::who_is_using().into();
         let this = cx.entity().downgrade();
+        let ok = cx.focus_handle(); // fork: Enter presses the lit button
+        let focus = ok.clone(); // fork: as above
         window.open_alert_dialog(cx, move |alert, _, cx| {
             let this = this.clone();
             let picked = picked.clone();
@@ -966,6 +968,7 @@ impl ProcessesView {
                 .ok_text(text::end())
                 .ok_variant(ButtonVariant::Danger)
                 .cancel_text(text::cancel())
+                .footer(crate::fork::dialog::footer(&ok, text::cancel(), text::end(), true)) // fork: as above
                 .on_ok(move |_, window, cx| {
                     let chosen: Vec<ProcKey> = holders
                         .iter()
@@ -982,6 +985,7 @@ impl ProcessesView {
                     true
                 })
         });
+        focus.focus(window, cx); // fork: as above
     }
 
     fn end(&mut self, targets: Vec<ProcKey>, batch: bool, window: &mut Window, cx: &mut Context<Self>) {

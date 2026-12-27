@@ -88,6 +88,7 @@ pub struct SearchDialog {
     draft: Settings,
     input: Entity<InputState>,
     owner: WeakEntity<TaskManager>,
+    pub save_button: FocusHandle, // fork: has the focus from the start
     _sub: Subscription,
 }
 
@@ -100,7 +101,8 @@ impl SearchDialog {
                 cx.notify();
             }
         });
-        Self { draft, input, owner, _sub: sub }
+        let save_button = cx.focus_handle(); // fork: as above
+        Self { draft, input, owner, save_button, _sub: sub }
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -117,6 +119,7 @@ impl Render for SearchDialog {
         let valid = self.draft.selection(&input).is_some();
         let custom = self.draft.engine == Engine::Custom;
         v_flex()
+            .on_action(cx.listener(|this, _: &gpui_kit::component::dialog::Confirm, window, cx| this.save(window, cx))) // fork: Enter saves, as the lit button
             .gap_3()
             .child(div().text_sm().text_color(theme.muted_foreground).child(text::search_engine_explained()))
             .child(
@@ -142,14 +145,17 @@ impl Render for SearchDialog {
                     .gap_2()
                     .justify_end()
                     .child(
+                        crate::fork::dialog::enter( // fork: Enter presses it
                         Button::new("search-cancel")
                             .label(text::cancel())
                             .on_click(|_, window, cx| window.close_dialog(cx)),
+                        |window, cx| window.close_dialog(cx)) // fork: as above
                     )
                     .child(
                         Button::new("search-save")
                             .label(text::save())
                             .primary()
+                            .track_focus(&self.save_button) // fork: as above
                             .disabled(!valid)
                             .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
                     ),
