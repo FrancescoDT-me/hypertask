@@ -53,6 +53,8 @@ pub struct State {
     pub inspector_width: Option<f32>,
     /// The Processes table's columns by their saved names, in order (`procs::columns`).
     pub columns: Option<Vec<String>>,
+    /// Only resized Processes columns, by saved name, in logical pixels (31).
+    pub column_widths: std::collections::BTreeMap<String, f32>,
     /// Skip the confirmation dialog before ending a task (issue 32).
     pub skip_end_confirm: bool,
     /// What the GPU tile of the Now strip shows (`gpumem::TileView::key`); `None`: the first view.
@@ -87,6 +89,7 @@ impl State {
             inspector_open: field(map, "inspector_open"),
             inspector_width: field(map, "inspector_width"),
             columns: field(map, "columns"),
+            column_widths: field(map, "column_widths"),
             skip_end_confirm: field(map, "skip_end_confirm"),
             gpu_tile_view: field(map, "gpu_tile_view"),
             chart_sizes: field(map, "chart_sizes"),
@@ -185,6 +188,7 @@ mod tests {
             inspector_open: true,
             inspector_width: Some(412.5),
             columns: Some(vec!["name".into(), "cpu".into(), "threads".into()]),
+            column_widths: [("cpu".to_string(), 143.5)].into_iter().collect(),
             skip_end_confirm: true,
             gpu_tile_view: Some("text".into()),
             chart_sizes: Some([("cpu".to_string(), "large".to_string())].into_iter().collect()),
@@ -208,6 +212,35 @@ mod tests {
         assert_eq!(mixed.columns, None);
         // an absent list gives the default columns
         assert!(ColumnSet::from_keys(State::default().columns.iter().flatten().map(String::as_str)).is_default());
+    }
+
+    #[test]
+    fn saved_widths_survive_a_restart_and_bad_widths_leave_other_settings_alone() {
+        use crate::procs::columns::{Col, ColumnSet};
+        let mut set = ColumnSet::from_keys(["name", "cpu", "threads"]);
+        set.resized([320., 140.5, 102.]);
+        let set = set.toggled(Col::Threads);
+        let state = State {
+            columns: Some(set.keys().into_iter().map(String::from).collect()),
+            column_widths: set.saved_widths(),
+            ..State::default()
+        };
+        let back = State::parse(&state.to_json());
+        let mut read = ColumnSet::from_keys(back.columns.iter().flatten().map(String::as_str));
+        read.restore_widths(&back.column_widths);
+        assert_eq!(read, set);
+        assert_eq!(read.toggled(Col::Threads).width(Col::Threads), 102.);
+
+        let odd = State::parse(r#"{"column_widths":{"name":0,"cpu":150,"pid":9999,"unknown":100}}"#);
+        let mut read = ColumnSet::default();
+        read.restore_widths(&odd.column_widths);
+        assert_eq!(read.saved_widths().len(), 1);
+        assert_eq!(read.width(Col::Cpu), 150.);
+        assert_eq!(read.width(Col::Name), Col::Name.width());
+        assert!(State::parse("{}").column_widths.is_empty());
+        let bad = State::parse(r#"{"column_widths":"wide","page":"services"}"#);
+        assert!(bad.column_widths.is_empty());
+        assert_eq!(bad.page.as_deref(), Some("services"));
     }
 
     #[test]

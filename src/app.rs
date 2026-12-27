@@ -336,7 +336,8 @@ impl TaskManager {
         );
         let elevated = crate::win::shell::is_elevated();
         let inspector = (saved.inspector_open, saved.inspector_width.unwrap_or(crate::inspector::DEFAULT_WIDTH));
-        let columns = saved.columns.as_ref().map_or_else(ColumnSet::default, |k| ColumnSet::from_keys(k.iter().map(String::as_str)));
+        let mut columns = ColumnSet::from_keys(saved.columns.iter().flatten().map(String::as_str));
+        columns.restore_widths(&saved.column_widths);
         let processes = cx.new(|cx| ProcessesView::new(elevated, view, columns.clone(), inspector, window, cx));
         processes.update(cx, |p, cx| {
             p.set_skip_end_confirm(saved.skip_end_confirm);
@@ -481,7 +482,7 @@ impl TaskManager {
         .detach();
 
         let subs = vec![
-            // the Processes view's mode or sort changed
+            // the Processes view's mode, sort or columns changed
             cx.subscribe(&processes, |this, _, ev: &ViewChanged, cx| {
                 this.view = (ev.mode, ev.sort);
                 this.columns = ev.columns.clone();
@@ -944,6 +945,7 @@ impl TaskManager {
             inspector_open: self.inspector.0,
             inspector_width: Some(self.inspector.1),
             columns: Some(self.columns.keys().into_iter().map(String::from).collect()),
+            column_widths: self.columns.saved_widths(),
             skip_end_confirm: self.skip_end_confirm,
             gpu_tile_view: Some(self.gpu_view.key().into()),
             // only the cards whose size was chosen: a new card, or one never touched, stays medium
