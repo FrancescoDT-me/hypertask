@@ -112,7 +112,11 @@ pub fn columns(series: Arc<Series>, color: Hsla) -> impl IntoElement {
             }
             let step = w / series.span.max(1) as f32;
             for (j, v) in series.values.iter().rev().take(series.span).enumerate() {
-                let share = if v.is_finite() { (v / series.max).clamp(0.0, 1.0) } else { 0.0 };
+                // An unavailable reading leaves a gap, distinct from a measured zero (66).
+                if !v.is_finite() {
+                    continue;
+                }
+                let share = (v / series.max).clamp(0.0, 1.0);
                 // a value of nothing still leaves a hair of a column, so the chart reads as a line along the bottom
                 let tall = (h * share).clamp(1.0, h);
                 let origin = point(bounds.origin.x + px(w - step * (j as f32 + 1.0)), bounds.origin.y + px(h - tall));

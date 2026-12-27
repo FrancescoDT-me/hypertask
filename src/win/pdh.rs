@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use windows::Win32::System::Performance::{
+    PDH_CSTATUS_INVALID_DATA, PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_VALID_DATA,
     PDH_FMT, PDH_FMT_COUNTERVALUE, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA,
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhGetFormattedCounterValue, PdhOpenQueryW,
@@ -62,6 +63,8 @@ pub struct GpuMemory {
 pub struct DeviceLoad {
     /// Each logical processor, in (group, index) order; empty until the counter has two samples.
     pub cores: Vec<CoreLoad>,
+    /// Still listed by Windows but without a usable percentage this second (66).
+    pub core_gaps: Vec<(u16, u16)>,
     /// Each network adapter by itself; `net_rx_bps` and `net_tx_bps` are these added up.
     pub nics: Vec<NicLoad>,
     /// Each graphics adapter's memory in use.
@@ -143,8 +146,15 @@ impl Counters {
         let freq = value(self.cpu_freq, 0);
         let perf = value(self.cpu_perf, NOCAP100);
         let (rx, tx) = (array(self.net_rx), array(self.net_tx));
+        let mut core_gaps = Vec::new();
+        let core_time = read_array(self.core_time, 0, Some(&mut |name| {
+            if core_gaps.len() < 1024 && let Some(id) = core_instance(name) {
+                core_gaps.push(id);
+            }
+        }));
         DeviceLoad {
-            cores: cores(array(self.core_time)),
+            cores: cores(core_time),
+            core_gaps,
             nics: nics(rx.as_deref(), tx.as_deref()),
             gpu_memory: gpu_memory(array(self.gpu_dedicated), array(self.gpu_shared)),
             disks: disks(
@@ -189,6 +199,10 @@ fn array(counter: Option<PDH_HCOUNTER>) -> Option<Vec<(String, f64)>> {
 }
 
 fn array_with(counter: Option<PDH_HCOUNTER>, extra: u32) -> Option<Vec<(String, f64)>> {
+    read_array(counter, extra, None)
+}
+
+fn read_array(counter: Option<PDH_HCOUNTER>, extra: u32, mut gap: Option<&mut dyn FnMut(&str)>) -> Option<Vec<(String, f64)>> {
     let counter = counter?;
     let fmt = PDH_FMT(PDH_FMT_DOUBLE.0 | extra);
     let (mut size, mut count) = (0u32, 0u32);
@@ -207,10 +221,21 @@ fn array_with(counter: Option<PDH_HCOUNTER>, extra: u32) -> Option<Vec<(String, 
     Some(
         items
             .iter()
-            .filter(|i| i.FmtValue.CStatus == 0)
-            .map(|i| {
-                let name = unsafe { i.szName.to_string() }.unwrap_or_default();
-                (name, unsafe { i.FmtValue.Anonymous.doubleValue })
+            .filter_map(|i| {
+                let status = i.FmtValue.CStatus;
+                let name = || unsafe { i.szName.to_string() }.unwrap_or_default();
+                // An individual processor can have invalid data while its neighbours have readings. Keep its
+                // name, never its value. A missing instance, on the other hand, really did leave the list (66).
+                match status {
+                    PDH_CSTATUS_VALID_DATA | PDH_CSTATUS_NEW_DATA => Some((name(), unsafe { i.FmtValue.Anonymous.doubleValue })),
+                    PDH_CSTATUS_INVALID_DATA => {
+                        if let Some(gap) = &mut gap {
+                            gap(&name());
+                        }
+                        None
+                    }
+                    _ => None,
+                }
             })
             .collect(),
     )

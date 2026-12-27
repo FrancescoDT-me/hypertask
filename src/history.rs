@@ -152,7 +152,7 @@ impl Histories {
         if let Some(v) = d.gpu {
             self.gpu.push(v);
         }
-        self.push_cores(&d.cores);
+        self.push_cores(&d.cores, &d.core_gaps);
         for nic in &d.nics {
             let h = self.nics.entry(nic.name.clone()).or_default();
             h.rx.push(nic.rx_bps.saturating_mul(8) as f32);
@@ -172,7 +172,7 @@ impl Histories {
         }
     }
 
-    fn push_cores(&mut self, loads: &[CoreLoad]) {
+    fn push_cores(&mut self, loads: &[CoreLoad], gaps: &[(u16, u16)]) {
         let readings = loads
             .iter()
             .filter(|c| (0.0..=100.0).contains(&c.load))
@@ -181,6 +181,9 @@ impl Histories {
         if !self.cores_available {
             return;
         }
+        // A missing second takes its own space in the minute. Dropping its key would erase the whole
+        // history and move every following tile. The renderer leaves a non-finite column blank (66).
+        let readings = readings.chain(gaps.iter().map(|&key| (key, f32::NAN)));
         // PDH normally returns the same processors in order. Append in place without allocating a map every second (66).
         if self.cores.keys().copied().eq(readings.clone().map(|(key, _)| key)) {
             for (h, (_, load)) in self.cores.values_mut().zip(readings) {
@@ -229,7 +232,7 @@ impl Histories {
         }
     }
 
-    /// Only processors with a reading in this sample get a tile. The grid steps once a second, so it needs no
+    /// Each processor still listed by Windows gets a tile. The grid steps once a second, so it needs no
     /// extra point for the sliding left edge (66).
     pub fn core_charts(&self) -> Vec<CoreChart> {
         if !self.cores_available {
@@ -413,6 +416,40 @@ mod tests {
         assert_eq!(charts[1].series.values, [40., 50.]);
         assert_eq!(frozen[0].series.values, [70.]);
         assert_eq!(frozen[1].series.values, [40.]);
+    }
+
+    #[test]
+    fn a_counter_gap_keeps_the_tile_and_its_history_until_the_processor_leaves() {
+        use crate::win::pdh::DeviceLoad;
+        let core = |index, load| CoreLoad { group: 0, index, load };
+        let mut h = Histories::default();
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 10.), core(1, 20.)], ..Default::default() }));
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(1, 30.)], core_gaps: vec![(0, 0)], ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts.len(), 2);
+        assert_eq!(charts[0].index, 0);
+        assert_eq!(charts[0].series.values[0], 10.);
+        assert!(charts[0].series.values[1].is_nan());
+        assert_eq!(charts[1].series.values, [20., 30.]);
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 40.)], ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts.len(), 1);
+        assert_eq!(charts[0].series.values.len(), 3);
+        assert_eq!(charts[0].series.values[2], 40.);
+    }
+
+    #[test]
+    fn a_wholly_unavailable_sample_hides_the_grid_and_preserves_previous_readings() {
+        use crate::win::pdh::DeviceLoad;
+        let core = |index, load| CoreLoad { group: 0, index, load };
+        let mut h = Histories::default();
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 10.), core(1, 20.)], ..Default::default() }));
+        h.push(&snapshot_with(DeviceLoad { core_gaps: vec![(0, 0), (0, 1)], ..Default::default() }));
+        assert!(h.core_charts().is_empty());
+        h.push(&snapshot_with(DeviceLoad { cores: vec![core(0, 0.), core(1, 30.)], ..Default::default() }));
+        let charts = h.core_charts();
+        assert_eq!(charts[0].series.values, [10., 0.]);
+        assert_eq!(charts[1].series.values, [20., 30.]);
     }
 
     #[test]
