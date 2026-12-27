@@ -10,7 +10,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Not active yet", "Not active yet"),
     ("Updates", "Updates"),
     ("Check for updates every day", "Check for updates every day"),
-    ("Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes", "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes"),
+    ("Looks once a day for new releases of this fork and of the original HyperTask", "Looks once a day for new releases of this fork and of the original HyperTask"),
     ("Include pre-releases", "Include pre-releases"),
     ("Also offers the original's test versions", "Also offers the original's test versions"),
     ("Advanced performance", "Advanced performance"),
@@ -127,6 +127,9 @@ pub const EN: &[(&str, &str)] = &[
     ("Start the test", "Start the test"),
     ("Test again", "Test again"),
     ("Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number", "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number"),
+    ("HyperTask runs from {folder}", "HyperTask runs from {folder}"),
+    ("HyperTask runs from {folder}, a test copy. The installed one is in {installed}", "HyperTask runs from {folder}, a test copy. The installed one is in {installed}"),
+    ("Up to date: no release is newer than this copy", "Up to date: no release is newer than this copy"),
     // fork: end
     ("Performance", "Performance"),
     ("Startup apps", "Startup apps"),

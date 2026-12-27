@@ -42,10 +42,10 @@
   "en": "Check for updates every day"
  },
  {
-  "id": "87aea1ee",
-  "key": "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes",
-  "tr": "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes",
-  "en": "Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes"
+  "id": "900bf768",
+  "key": "Looks once a day for new releases of this fork and of the original HyperTask",
+  "tr": "Looks once a day for new releases of this fork and of the original HyperTask",
+  "en": "Looks once a day for new releases of this fork and of the original HyperTask"
  },
  {
   "id": "74bef033",
@@ -742,6 +742,24 @@
   "key": "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number",
   "tr": "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number",
   "en": "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number"
+ },
+ {
+  "id": "9a81e4b2",
+  "key": "HyperTask runs from {folder}",
+  "tr": "HyperTask runs from {folder}",
+  "en": "HyperTask runs from {folder}"
+ },
+ {
+  "id": "b9a8fadc",
+  "key": "HyperTask runs from {folder}, a test copy. The installed one is in {installed}",
+  "tr": "HyperTask runs from {folder}, a test copy. The installed one is in {installed}",
+  "en": "HyperTask runs from {folder}, a test copy. The installed one is in {installed}"
+ },
+ {
+  "id": "59a36ea2",
+  "key": "Up to date: no release is newer than this copy",
+  "tr": "Up to date: no release is newer than this copy",
+  "en": "Up to date: no release is newer than this copy"
  },
  {
   "id": "8f517045",

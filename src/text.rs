@@ -32,7 +32,7 @@ pub fn fork_update_check() -> &'static str {
     t!("Check for updates every day")
 }
 pub fn fork_update_check_desc() -> &'static str {
-    t!("Looks for a new release of the original HyperTask once a day and offers a compatibility test with this fork's changes")
+    t!("Looks once a day for new releases of this fork and of the original HyperTask")
 }
 pub fn fork_prereleases() -> &'static str {
     t!("Include pre-releases")
@@ -333,6 +333,15 @@ pub fn fork_compat_again() -> &'static str {
 }
 pub fn fork_built_here(version: &str) -> String {
     fill(t!("Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number"), &[("version", version)])
+}
+pub fn fork_folder(folder: &str) -> String {
+    fill(t!("HyperTask runs from {folder}"), &[("folder", folder)])
+}
+pub fn fork_folder_test_copy(folder: &str, installed: &str) -> String {
+    fill(t!("HyperTask runs from {folder}, a test copy. The installed one is in {installed}"), &[("folder", folder), ("installed", installed)])
+}
+pub fn fork_release_up_to_date() -> &'static str {
+    t!("Up to date: no release is newer than this copy")
 }
 pub fn fork_not_compatible() -> &'static str {
     t!("Not compatible")

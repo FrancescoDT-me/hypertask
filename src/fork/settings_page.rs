@@ -79,7 +79,17 @@ pub struct SettingsView {
     promote_asked: bool,
     /// The fork's own release to install, and how that goes.
     release: Option<ForkRelease>,
+    looked: Looked,
     install: Install,
+}
+
+/// How the last look for a release of the fork went; one that was found is in `SettingsView::release`.
+#[derive(PartialEq, Eq)]
+enum Looked {
+    Not,
+    Now,
+    Done,
+    Failed(String),
 }
 
 #[derive(PartialEq, Eq)]
@@ -91,7 +101,7 @@ enum Install {
 
 impl SettingsView {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        // The daily check of the original's releases: at start, then every `update::EVERY`, only while its switch is on.
+        // The daily check of the original's and the fork's releases: at start, then every `update::EVERY`, only while its switch is on.
         cx.spawn(async move |this, cx| {
             loop {
                 if config::active(Flag::UpdateCheck) && update::due() && this.update(cx, |v, cx| v.check_updates(cx)).is_err() {
@@ -105,19 +115,19 @@ impl SettingsView {
         })
         .detach();
         Self { config: config::current(), palette: Palette::dark(None), motion: false, perf_open: false, notes_open: false, scroll: ScrollHandle::new(), saving: false, dirty: false,
-            promote: (String::new(), Promote::Unknown), promote_asked: false, release: None, install: Install::Idle }
+            promote: (String::new(), Promote::Unknown), promote_asked: false, release: None, looked: Looked::Not, install: Install::Idle }
     }
 
     /// The page was just chosen: it opens at Updates while a new release waits, as the rail's arrow says; else at the top.
     pub fn opened(&mut self) {
-        if matches!(update::status(), Status::Available(_)) {
+        if update::waits() {
             self.scroll.scroll_to_top_of_item(UPDATES);
         } else {
             self.scroll.set_offset(point(px(0.), px(0.)));
         }
     }
 
-    /// Looks for a new release of the original now, on a thread of its own; the page shows "Checking" meanwhile.
+    /// Looks for a new release of the original and of the fork now, on a thread of its own; the page shows "Checking" meanwhile.
     fn check_updates(&mut self, cx: &mut Context<Self>) {
         if !update::begin() {
             return;
@@ -140,14 +150,22 @@ impl SettingsView {
 
     /// Looks for a release of the fork itself to install.
     fn check_release(&mut self, cx: &mut Context<Self>) {
+        self.looked = Looked::Now;
         cx.spawn(async move |this, cx| {
             let found = crate::blocking::run("hypertask-fork-release", install::check).await;
             let _ = this.update(cx, |v, cx| {
-                match found {
+                v.looked = Looked::Done;
+                match found.unwrap_or_else(|| Err("the check stopped".into())) {
                     // not while one is being installed: the card names it
-                    Some(Ok(release)) if v.install != Install::Working => v.release = release,
-                    Some(Err(e)) => log::warn!("fork release check: {e}"),
-                    _ => {}
+                    Ok(release) if v.install != Install::Working => {
+                        update::set_fork_waits(release.is_some());
+                        v.release = release;
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        log::warn!("fork release check: {e}");
+                        v.looked = Looked::Failed(e);
+                    }
                 }
                 cx.notify();
             });
@@ -294,10 +312,20 @@ impl SettingsView {
         Some(state_row(&p, icon, self.motion, title, line, buttons))
     }
 
-    /// The fork's own release, when there is one to install.
-    fn release_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The fork's own release: the one to install, or how the last look for one went.
+    fn release_card(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let version = self.release.as_ref()?.tag.shown();
+        let Some(release) = &self.release else {
+            let (icon, line) = match &self.looked {
+                Looked::Not => ("icons/git-fork.svg", text::fork_update_not_checked().to_string()),
+                Looked::Now => (ui::WAITING, text::fork_update_checking().to_string()),
+                Looked::Done => ("icons/circle-check.svg", text::fork_release_up_to_date().to_string()),
+                Looked::Failed(e) => ("icons/badge-alert.svg", text::fork_update_failed(e)),
+            };
+            let body = ui::state_body(&p, icon, self.motion, text::fork_this_title().into(), line.into(), div().into_any_element());
+            return ui::shell(&p).child(body).into_any_element();
+        };
+        let version = release.tag.shown();
         let (icon, line) = match &self.install {
             Install::Idle => ("icons/circle-arrow-up.svg", text::fork_install_offer(&version)),
             Install::Working => (ui::WAITING, text::fork_installing(&version)),
@@ -308,7 +336,7 @@ impl SettingsView {
             let _ = view.update(cx, |v, cx| v.run_install(cx));
         });
         let body = ui::state_body(&p, icon, self.motion, text::fork_this_title().into(), line.into(), button);
-        Some(ui::shell(&p).child(body).into_any_element())
+        ui::shell(&p).child(body).into_any_element()
     }
 
     pub fn set_look(&mut self, look: &Look, cx: &mut Context<Self>) {
@@ -448,24 +476,32 @@ impl SettingsView {
         state_row(&p, icon, self.motion, title, line, buttons)
     }
 
-    /// What the last check of the original's releases found, with "Check now" or the release's buttons; the header
+    /// The daily check's switch, with "Check now" beside it: one look for both the fork's and the original's releases.
+    fn check_card(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.palette;
+        let checking = update::status() == Status::Checking || self.looked == Looked::Now;
+        let view = cx.entity().downgrade();
+        let check = ui::button("fork-update-check-now", &p, text::fork_check_now(), false, !checking, move |_, cx| {
+            let _ = view.update(cx, |v, cx| v.check_updates(cx));
+        });
+        let control = h_flex().gap_4().items_center().child(check).child(self.switch(Flag::UpdateCheck, cx)).into_any_element();
+        let (title, desc) = words(Flag::UpdateCheck);
+        ui::card(&p, flag_icon(Flag::UpdateCheck), title, marker(Flag::UpdateCheck), Some(desc), control)
+    }
+
+    /// What the last check of the original's releases found, with the release's button when there is one; the header
     /// opens to the start of the changelog. The compatibility test and the fork's move are the card's last rows, there
     /// with the changelog closed too: a failure is never folded away.
     fn update_status(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let status = update::status();
-        let checking = status == Status::Checking;
-        let view = cx.entity().downgrade();
-        let check = ui::button("fork-update-check-now", &p, text::fork_check_now(), false, !checking, move |_, cx| {
-            let _ = view.update(cx, |v, cx| v.check_updates(cx));
-        });
         let mut compat_row = None;
         let mut promote_row = None;
         let (icon, line, notes, controls): (&'static str, String, Option<String>, Vec<AnyElement>) = match &status {
-            Status::NotChecked => ("icons/refresh-cw.svg", text::fork_update_not_checked().into(), None, vec![check]),
-            Status::Checking => (ui::WAITING, text::fork_update_checking().into(), None, vec![check]),
-            Status::UpToDate { newest } => ("icons/circle-check.svg", text::fork_update_up_to_date(newest), None, vec![check]),
-            Status::Failed(error) => ("icons/badge-alert.svg", text::fork_update_failed(error), None, vec![check]),
+            Status::NotChecked => ("icons/github.svg", text::fork_update_not_checked().into(), None, vec![]),
+            Status::Checking => (ui::WAITING, text::fork_update_checking().into(), None, vec![]),
+            Status::UpToDate { newest } => ("icons/circle-check.svg", text::fork_update_up_to_date(newest), None, vec![]),
+            Status::Failed(error) => ("icons/badge-alert.svg", text::fork_update_failed(error), None, vec![]),
             Status::Available(release) => {
                 let line = if release.prerelease {
                     text::fork_update_available_pre(&release.tag)
@@ -479,7 +515,7 @@ impl SettingsView {
                 compat_row = Some(self.compat_row(&release.tag, cx));
                 promote_row = self.promote_row(&release.tag, cx);
                 let preview = update::notes_preview(&release.notes, 12);
-                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![notes_button, check])
+                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![notes_button])
             }
         };
         let control = h_flex().gap_2().items_center().children(controls).into_any_element();
@@ -694,10 +730,10 @@ impl Render for SettingsView {
 
         // from here on the second column (`UPDATES`)
         let above = std::mem::replace(&mut rows, vec![ui::section(&p, text::fork_updates())]);
-        rows.push(self.card(Flag::UpdateCheck, cx));
+        rows.push(self.check_card(cx));
         rows.push(self.card(Flag::UpdatePrereleases, cx));
+        rows.push(self.release_card(cx));
         rows.push(self.update_status(cx));
-        rows.extend(self.release_card(cx));
 
         rows.push(ui::section(&p, text::fork_about()));
         let base = super::base_version();
@@ -725,14 +761,20 @@ impl Render for SettingsView {
             Some(super::UPSTREAM_REPO.into()),
             |_, _| super::open_url(super::UPSTREAM_REPO),
         ));
-        rows.push(
-            div()
-                .pt_2()
-                .text_xs()
-                .text_color(p.text_tertiary)
-                .child(text::fork_saved_in(&config::path().map(|p| p.display().to_string()).unwrap_or_default()))
-                .into_any_element(),
-        );
+        rows.push(div().pt_1().into_any_element());
+        if let Some((folder, installed)) = install::folders() {
+            let folder = folder.display().to_string();
+            let line = match installed {
+                Some(dir) => text::fork_folder_test_copy(&folder, &dir.display().to_string()),
+                None => text::fork_folder(&folder),
+            };
+            rows.push(ui::path_line(&p, "fork-folder", line, move |_, _| super::open_url_owned(folder.clone())));
+        }
+        if let Some(path) = config::path() {
+            let folder = path.parent().unwrap_or(&path).display().to_string();
+            let line = text::fork_saved_in(&path.display().to_string());
+            rows.push(ui::path_line(&p, "fork-saved-in", line, move |_, _| super::open_url_owned(folder.clone())));
+        }
 
         div()
             .id("fork-settings")

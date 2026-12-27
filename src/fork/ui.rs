@@ -270,6 +270,28 @@ pub fn section(p: &Palette, title: &'static str) -> AnyElement {
         .into_any_element()
 }
 
+/// A quiet line under the cards that says where something is kept, and opens that folder: the same arrow as `link_row`.
+pub fn path_line(p: &Palette, id: &'static str, line: String, run: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+    let hover = p.text_secondary;
+    h_flex()
+        .child(
+            h_flex()
+                .id(id)
+                .min_w_0()
+                .gap_2()
+                .py_1()
+                .items_center()
+                .cursor_pointer()
+                .text_xs()
+                .text_color(p.text_tertiary)
+                .hover(move |s| s.text_color(hover))
+                .on_click(move |_, window, cx| run(window, cx))
+                .child(div().min_w_0().whitespace_normal().child(line))
+                .child(icon("icons/square-arrow-out-up-right.svg", 12., p.text_tertiary).flex_shrink_0()),
+        )
+        .into_any_element()
+}
+
 /// A card that opens something (a web page): the arrow at the right says it leaves HyperTask.
 pub fn link_row(
     p: &Palette,

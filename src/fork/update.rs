@@ -240,12 +240,21 @@ pub fn check(prereleases: bool) -> Status {
     status
 }
 
-/// The rail's icon for the Settings page: an arrow while a new release of the original waits.
+/// A release of the fork itself waits to be installed, as the page's last look found.
+static FORK_WAITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_fork_waits(waits: bool) {
+    FORK_WAITS.store(waits, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A new release waits, of the original or of the fork.
+pub fn waits() -> bool {
+    FORK_WAITS.load(std::sync::atomic::Ordering::Relaxed) || matches!(status(), Status::Available(_))
+}
+
+/// The rail's icon for the Settings page: an arrow while a new release waits.
 pub fn rail_icon() -> &'static str {
-    match status() {
-        Status::Available(_) => "icons/circle-arrow-up.svg",
-        _ => "icons/settings.svg",
-    }
+    if waits() { "icons/circle-arrow-up.svg" } else { "icons/settings.svg" }
 }
 
 /// GitHub's list of the original's releases, as bytes.

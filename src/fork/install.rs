@@ -111,6 +111,21 @@ pub fn shortcut_target(exe: &Path) -> PathBuf {
     target_dir().map(|dir| dir.join(EXE)).filter(|installed| ours && installed.is_file()).unwrap_or_else(|| exe.to_path_buf())
 }
 
+/// The folder of the copy that runs, and the installed copy's when that is another one. Looked up once: the page asks
+/// at every frame it draws.
+pub fn folders() -> Option<&'static (PathBuf, Option<PathBuf>)> {
+    static FOLDERS: std::sync::LazyLock<Option<(PathBuf, Option<PathBuf>)>> = std::sync::LazyLock::new(|| {
+        let running = std::env::current_exe().ok()?.parent()?.to_path_buf();
+        let installed = target_dir().filter(|dir| dir.join(EXE).is_file() && !same_folder(dir, &running));
+        Some((running, installed))
+    });
+    FOLDERS.as_ref()
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().trim_end_matches('\\').eq_ignore_ascii_case(b.to_string_lossy().trim_end_matches('\\'))
+}
+
 fn sha256(bytes: &[u8]) -> Result<String, String> {
     use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
     let mut hash = [0u8; 32];
@@ -312,6 +327,13 @@ mod tests {
         replace(&src, &sha256(b"def").unwrap(), &dir).unwrap();
         assert_eq!(std::fs::read(dir.join(EXE)).unwrap(), b"def");
         assert_eq!(names(), [EXE]);
+    }
+
+    #[test]
+    fn a_folder_is_the_same_whatever_its_case() {
+        let installed = Path::new(r"C:\Program Files\HyperTask");
+        assert!(same_folder(installed, Path::new(r"c:\program files\hypertask\")));
+        assert!(!same_folder(installed, Path::new(r"D:\build\release")));
     }
 
     #[test]
