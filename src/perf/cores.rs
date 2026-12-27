@@ -54,7 +54,7 @@ pub(super) fn grid(charts: &[CoreChart], classes: &[Core], height: f32, color: H
     let tiles = charts.iter().map(|c| {
         let id = (usize::from(c.group) << 16) | usize::from(c.index);
         let name = label(c.group, c.index, grouped, classes);
-        let load = c.series.values.last().copied().map(format::percent).unwrap_or_else(|| text::NO_VALUE.into());
+        let load = c.series.values.last().copied().filter(|v| v.is_finite()).map(format::percent).unwrap_or_else(|| text::NO_VALUE.into());
         let tip = format!("{cpu} {name} · {load}");
         div()
             .flex_basis(relative(1. / columns_per_row as f32))
