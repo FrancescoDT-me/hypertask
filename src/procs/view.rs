@@ -75,7 +75,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// The view mode or the sort changed: the window keeps them for the next start.
+/// The view mode, sort or columns changed: the window keeps them for the next start.
 pub struct ViewChanged {
     pub mode: ViewMode,
     pub sort: Sort,
@@ -199,6 +199,11 @@ impl ProcessesView {
                 }
             }),
             cx.subscribe(&table, |_, table, ev: &TableEvent, cx| match ev {
+                // Sorting or picking columns rebuilds the headers from the delegate (31).
+                TableEvent::ColumnWidthsChanged(widths) => table.update(cx, |t, cx| {
+                    t.delegate_mut().columns.resized(widths.iter().copied().map(f32::from));
+                    cx.notify();
+                }),
                 // The table moved its own selected row: a click, or an arrow key. Following the selection's cursor
                 // (`sync_selection`, after a refresh) says the same thing and must not collapse a set of rows.
                 TableEvent::SelectRow(ix) => table.update(cx, |t, _| {

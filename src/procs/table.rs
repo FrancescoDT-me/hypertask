@@ -529,7 +529,7 @@ impl TableDelegate for ProcTable {
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
         let c = self.col(col_ix);
-        let mut col = Column::new(c.key(), c.title()).width(px(c.width()));
+        let mut col = Column::new(c.key(), c.title()).width(px(self.columns.width(c)));
         if col_ix > 0 {
             col = col.text_right();
         }
