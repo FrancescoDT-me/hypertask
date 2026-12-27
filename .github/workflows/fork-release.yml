@@ -44,6 +44,8 @@ jobs:
         run: |
           New-Item -ItemType Directory pack | Out-Null
           Copy-Item target/release/hypertask.exe, LICENSE, README.md pack
+          Copy-Item src/fork/sensors/NOTICE.md pack/PawnIO.Modules-NOTICE.md
+          Copy-Item src/fork/sensors/COPYING pack/PawnIO.Modules-COPYING.txt
           $zip = "hypertask-$env:VERSION-x64.zip"
           Compress-Archive -Path pack/* -DestinationPath $zip
           (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  $zip" | Out-File -Encoding ascii "$zip.sha256"

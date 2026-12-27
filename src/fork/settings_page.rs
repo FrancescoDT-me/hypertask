@@ -49,6 +49,9 @@ const BUILT: &[Flag] = &[
     Flag::HoverCards,
     // task manager layout
     Flag::TaskManagerLayout,
+    // sensors
+    Flag::SensorsPawnio,
+    Flag::SensorsNvapi,
 ];
 
 /// How often the page looks whether a scheduled update check is due (`update::due`): cheap, and a day is long.
@@ -669,6 +672,9 @@ impl Render for SettingsView {
 
         rows.push(ui::section(&p, text::tab_sensors()));
         rows.push(self.card(Flag::SensorsPawnio, cx));
+        rows.push(ui::link_row(&p, "fork-link-pawnio", "icons/download.svg", text::fork_pawnio_link().into(), Some(super::PAWNIO.into()), |_, _| {
+            super::open_url(super::PAWNIO)
+        }));
         rows.push(self.card(Flag::SensorsNvapi, cx));
 
         rows.push(ui::section(&p, text::fork_about()));

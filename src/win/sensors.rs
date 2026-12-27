@@ -18,6 +18,7 @@ pub struct Sensors {
     pub disks: Vec<(String, Option<i32>)>,
     /// `None`: this PC has no battery.
     pub battery: Option<Battery>,
+    pub fork: crate::fork::sensors::Readings, // fork: PawnIO and NVIDIA
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,7 +72,9 @@ pub fn read() -> Sensors {
             (name, d.health.and_then(|h| h.temp_c))
         })
         .collect();
-    Sensors { gpus: gpus(), disks, battery: battery() }
+    let mut sensors = Sensors { gpus: gpus(), disks, battery: battery(), fork: Default::default() }; // fork:
+    crate::fork::sensors::add(&mut sensors); // fork:
+    sensors // fork:
 }
 
 fn gpus() -> Vec<GpuSensor> {

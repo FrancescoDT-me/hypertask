@@ -8,6 +8,7 @@ pub mod dialog;
 pub mod install;
 pub mod perf;
 pub mod promote;
+pub mod sensors;
 pub mod settings_page;
 pub mod tray;
 pub mod ui;
@@ -18,6 +19,8 @@ pub mod update;
 pub const FORK_REVISION: u32 = 3;
 
 pub const FORK_REPO: &str = "https://github.com/FrancescoDT-me/hypertask";
+/// Where the driver of "Processor temperature" is installed from.
+pub const PAWNIO: &str = "https://pawnio.eu";
 pub const UPSTREAM_REPO: &str = "https://github.com/gelenmedya/hypertask";
 
 /// The original's version this build is based on.

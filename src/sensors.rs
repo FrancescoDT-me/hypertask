@@ -98,7 +98,7 @@ impl SensorsView {
 }
 
 /// One line of a section: what it is, and its value, which is muted when it is not a reading.
-fn line(p: &Palette, label: impl Into<SharedString>, value: Option<String>) -> Div {
+pub(crate) fn line(p: &Palette, label: impl Into<SharedString>, value: Option<String>) -> Div {
     let (value, color) = match value {
         Some(v) => (v, p.text),
         None => (text::sensor_not_reported().to_string(), p.text_tertiary),
@@ -111,7 +111,7 @@ fn line(p: &Palette, label: impl Into<SharedString>, value: Option<String>) -> D
         .child(div().text_color(color).flex_none().child(value))
 }
 
-fn section(p: &Palette, title: &'static str, rows: Vec<Div>) -> Div {
+pub(crate) fn section(p: &Palette, title: &'static str, rows: Vec<Div>) -> Div {
     v_flex()
         .w_full()
         .max_w(px(640.))
@@ -124,7 +124,7 @@ fn section(p: &Palette, title: &'static str, rows: Vec<Div>) -> Div {
         .children(rows)
 }
 
-fn celsius(c: f32) -> String {
+pub(crate) fn celsius(c: f32) -> String {
     crate::format::decimal(format!("{c:.1} °C"))
 }
 
@@ -139,6 +139,7 @@ impl Render for SensorsView {
             gpu_rows.push(div().py_1().text_color(p.text).truncate().child(g.name.clone()));
             gpu_rows.push(line(&p, text::sensor_temperature(), g.temp_c.map(celsius)));
             gpu_rows.push(line(&p, text::sensor_fan(), g.fan_rpm.map(|r| format!("{r} RPM"))));
+            gpu_rows.extend(data.fork.card(&p, &g.name)); // fork:
         }
         if !gpu_rows.is_empty() {
             sections.push(section(&p, text::sensor_graphics(), gpu_rows));
@@ -172,13 +173,15 @@ impl Render for SensorsView {
             }
         });
 
-        sections.push(section(&p, text::sensor_processor(), vec![line(&p, text::sensor_clock(), self.cpu_mhz.map(crate::format::ghz))]));
+        sections.push(section(&p, text::sensor_processor(), vec![line(&p, text::sensor_clock(), self.cpu_mhz.map(crate::format::ghz))]).children(data.fork.processor(&p))); // fork: its temperatures
+        sections.extend(data.fork.fans(&p)); // fork:
 
-        let needs = [text::sensor_cpu_temp(), text::sensor_fans(), text::sensor_voltages()]
+        let needs: Vec<Div> = [text::sensor_cpu_temp(), text::sensor_fans(), text::sensor_voltages()]
             .into_iter()
+            .filter(|n| data.fork.unread(n)) // fork:
             .map(|n| h_flex().justify_between().gap_4().py_1().child(div().text_color(p.text_secondary).child(n)).child(div().text_color(p.text_tertiary).child(text::sensor_needs_driver())))
             .collect();
-        sections.push(section(&p, text::sensor_unread(), needs).child(div().pt_1().text_xs().text_color(p.text_tertiary).child(text::sensor_no_drivers())));
+        if !needs.is_empty() /* fork: */ { sections.push(section(&p, text::sensor_unread(), needs).child(div().pt_1().text_xs().text_color(p.text_tertiary).child(text::sensor_no_drivers()))); }
 
         div()
             .id("sensors")

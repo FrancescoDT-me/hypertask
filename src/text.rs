@@ -203,13 +203,13 @@ pub fn fork_sensors_pawnio() -> &'static str {
     t!("Processor temperature (PawnIO)")
 }
 pub fn fork_sensors_pawnio_desc() -> &'static str {
-    t!("Each core's and the package's temperature through the PawnIO driver, when it is installed")
+    t!("Processor temperatures and voltage, and the fan of the laptops it knows, through the PawnIO driver. The driver has to be installed, and HyperTask run as administrator")
 }
 pub fn fork_sensors_nvapi() -> &'static str {
-    t!("NVIDIA graphics (NVAPI)")
+    t!("NVIDIA graphics")
 }
 pub fn fork_sensors_nvapi_desc() -> &'static str {
-    t!("Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI")
+    t!("Temperature, clocks and fan of NVIDIA graphics cards, from their own driver")
 }
 pub fn fork_general() -> &'static str {
     t!("General")
@@ -228,6 +228,27 @@ pub fn fork_tray_open() -> &'static str {
 }
 pub fn fork_tray_quit() -> &'static str {
     t!("Quit HyperTask")
+}
+pub fn fork_pawnio_link() -> &'static str {
+    t!("Get the PawnIO driver")
+}
+pub fn fork_pawnio_missing() -> &'static str {
+    t!("The PawnIO driver is not installed")
+}
+pub fn fork_pawnio_admin() -> &'static str {
+    t!("Run HyperTask as administrator to read it")
+}
+pub fn fork_pawnio_processor() -> &'static str {
+    t!("Only Intel processors are read")
+}
+pub fn fork_sensor_memory_clock() -> &'static str {
+    t!("Memory clock")
+}
+pub fn fork_sensor_core(n: usize) -> String {
+    fill(t!("Core {n}"), &[("n", &n.to_string())])
+}
+pub fn fork_sensor_fan(n: usize) -> String {
+    fill(t!("Fan {n}"), &[("n", &n.to_string())])
 }
 pub fn fork_about() -> &'static str {
     t!("About")

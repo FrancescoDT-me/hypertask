@@ -384,22 +384,22 @@
   "en": "Processor temperature (PawnIO)"
  },
  {
-  "id": "e25dfdc4",
-  "key": "Each core's and the package's temperature through the PawnIO driver, when it is installed",
-  "tr": "Each core's and the package's temperature through the PawnIO driver, when it is installed",
-  "en": "Each core's and the package's temperature through the PawnIO driver, when it is installed"
+  "id": "8ec71deb",
+  "key": "Processor temperatures and voltage, and the fan of the laptops it knows, through the PawnIO driver. The driver has to be installed, and HyperTask run as administrator",
+  "tr": "Processor temperatures and voltage, and the fan of the laptops it knows, through the PawnIO driver. The driver has to be installed, and HyperTask run as administrator",
+  "en": "Processor temperatures and voltage, and the fan of the laptops it knows, through the PawnIO driver. The driver has to be installed, and HyperTask run as administrator"
  },
  {
-  "id": "8f39de34",
-  "key": "NVIDIA graphics (NVAPI)",
-  "tr": "NVIDIA graphics (NVAPI)",
-  "en": "NVIDIA graphics (NVAPI)"
+  "id": "24f132af",
+  "key": "NVIDIA graphics",
+  "tr": "NVIDIA graphics",
+  "en": "NVIDIA graphics"
  },
  {
-  "id": "341c629d",
-  "key": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI",
-  "tr": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI",
-  "en": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI"
+  "id": "286a1566",
+  "key": "Temperature, clocks and fan of NVIDIA graphics cards, from their own driver",
+  "tr": "Temperature, clocks and fan of NVIDIA graphics cards, from their own driver",
+  "en": "Temperature, clocks and fan of NVIDIA graphics cards, from their own driver"
  },
  {
   "id": "5561fd0b",
@@ -436,6 +436,48 @@
   "key": "Quit HyperTask",
   "tr": "Quit HyperTask",
   "en": "Quit HyperTask"
+ },
+ {
+  "id": "af0058a8",
+  "key": "Get the PawnIO driver",
+  "tr": "Get the PawnIO driver",
+  "en": "Get the PawnIO driver"
+ },
+ {
+  "id": "6bf965e3",
+  "key": "The PawnIO driver is not installed",
+  "tr": "The PawnIO driver is not installed",
+  "en": "The PawnIO driver is not installed"
+ },
+ {
+  "id": "8d6d4bea",
+  "key": "Run HyperTask as administrator to read it",
+  "tr": "Run HyperTask as administrator to read it",
+  "en": "Run HyperTask as administrator to read it"
+ },
+ {
+  "id": "6fb8279a",
+  "key": "Only Intel processors are read",
+  "tr": "Only Intel processors are read",
+  "en": "Only Intel processors are read"
+ },
+ {
+  "id": "9805dc84",
+  "key": "Memory clock",
+  "tr": "Memory clock",
+  "en": "Memory clock"
+ },
+ {
+  "id": "c8c3906e",
+  "key": "Core {n}",
+  "tr": "Core {n}",
+  "en": "Core {n}"
+ },
+ {
+  "id": "4b949a12",
+  "key": "Fan {n}",
+  "tr": "Fan {n}",
+  "en": "Fan {n}"
  },
  {
   "id": "58e096de",
