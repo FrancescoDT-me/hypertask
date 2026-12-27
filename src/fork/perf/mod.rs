@@ -48,7 +48,7 @@ mod kernel;
 // gpu engines
 mod engines;
 // thresholds
-mod limits;
+pub mod limits;
 // zoom and navigation
 mod nav;
 // details under the pointer

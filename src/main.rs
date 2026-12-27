@@ -135,6 +135,7 @@ fn main() {
             };
             // the window opens on rf-gpui's own time (a task); once it is there, the program comes forward
             let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+                fork::tray::attach(window, cx); // fork: the icon by the clock
                 cx.new(|cx| app::TaskManager::new(theme, saved, window, cx))
             });
             cx.spawn(async move |cx| {
@@ -144,6 +145,8 @@ fn main() {
                 // minimized
                 if let Some(mut shows) = shows {
                     while shows.next().await.is_some() {
+                        let hwnd = window.update(cx, |_, window, _| app::hwnd_of(window)); // fork: back from the clock
+                        fork::tray::restore(hwnd.unwrap_or(0)); // fork: as above
                         let _ = window.update(cx, |_, window, cx| {
                             window.activate_window();
                             cx.activate(true);

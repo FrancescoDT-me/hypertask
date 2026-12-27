@@ -19,6 +19,7 @@ use crate::{format, text};
 /// The switches whose feature is built. The others are kept and marked "Not active yet" until their phase lands
 /// (`03_docs/piano_modifiche.md` of the fork).
 const BUILT: &[Flag] = &[
+    Flag::KeepRecording,
     Flag::UpdateCheck,
     Flag::UpdatePrereleases,
     Flag::PerfAdvanced,
@@ -583,6 +584,7 @@ fn marker(flag: Flag) -> Option<&'static str> {
 
 fn flag_icon(flag: Flag) -> &'static str {
     match flag {
+        Flag::KeepRecording => "icons/clock.svg",
         Flag::UpdateCheck => "icons/refresh-cw.svg",
         Flag::UpdatePrereleases => "icons/flask-conical.svg",
         Flag::PerfAdvanced => "icons/gauge.svg",
@@ -595,6 +597,7 @@ fn flag_icon(flag: Flag) -> &'static str {
 /// A switch's title and description.
 fn words(flag: Flag) -> (&'static str, &'static str) {
     match flag {
+        Flag::KeepRecording => (text::fork_keep_recording(), text::fork_keep_recording_desc()),
         Flag::UpdateCheck => (text::fork_update_check(), text::fork_update_check_desc()),
         Flag::UpdatePrereleases => (text::fork_prereleases(), text::fork_prereleases_desc()),
         Flag::PerfAdvanced => (text::fork_perf_advanced(), text::fork_perf_advanced_desc()),
@@ -621,6 +624,8 @@ impl Render for SettingsView {
         let p = self.palette;
         let mut rows: Vec<AnyElement> = vec![
             div().text_xl().font_weight(FontWeight::SEMIBOLD).child(text::fork_settings()).into_any_element(),
+            ui::section(&p, text::fork_general()),
+            self.card(Flag::KeepRecording, cx),
             ui::section(&p, text::fork_updates()),
         ];
         rows.push(self.card(Flag::UpdateCheck, cx));

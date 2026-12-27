@@ -402,6 +402,42 @@
   "en": "Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI"
  },
  {
+  "id": "5561fd0b",
+  "key": "General",
+  "tr": "General",
+  "en": "General"
+ },
+ {
+  "id": "2be67b7a",
+  "key": "Keep recording with the window closed",
+  "tr": "Keep recording with the window closed",
+  "en": "Keep recording with the window closed"
+ },
+ {
+  "id": "765511b1",
+  "key": "Closing the window leaves an icon by the clock, and HyperTask goes on measuring every second. A click on it opens the window, a right click has Quit",
+  "tr": "Closing the window leaves an icon by the clock, and HyperTask goes on measuring every second. A click on it opens the window, a right click has Quit",
+  "en": "Closing the window leaves an icon by the clock, and HyperTask goes on measuring every second. A click on it opens the window, a right click has Quit"
+ },
+ {
+  "id": "ef4d1c3b",
+  "key": "HyperTask is recording",
+  "tr": "HyperTask is recording",
+  "en": "HyperTask is recording"
+ },
+ {
+  "id": "be24ceee",
+  "key": "Open HyperTask",
+  "tr": "Open HyperTask",
+  "en": "Open HyperTask"
+ },
+ {
+  "id": "fc712a81",
+  "key": "Quit HyperTask",
+  "tr": "Quit HyperTask",
+  "en": "Quit HyperTask"
+ },
+ {
   "id": "58e096de",
   "key": "About",
   "tr": "About",

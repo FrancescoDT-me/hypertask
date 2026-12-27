@@ -177,7 +177,7 @@ pub fn legend(device: Device) -> Option<String> {
 }
 
 /// `text` as a fixed field of the shell's, cut where it is too long.
-fn field<const N: usize>(text: &str) -> [u16; N] {
+pub fn field<const N: usize>(text: &str) -> [u16; N] {
     let mut out = [0u16; N];
     let mut n = 0;
     for c in text.chars() {

@@ -11,6 +11,8 @@ use std::sync::{LazyLock, RwLock};
 /// One switch of the fork's Settings page. The order is the page's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Flag {
+    // General
+    KeepRecording,
     // Updates (phase 2)
     UpdateCheck,
     UpdatePrereleases,
@@ -35,7 +37,8 @@ pub enum Flag {
 }
 
 impl Flag {
-    pub const ALL: [Flag; 18] = [
+    pub const ALL: [Flag; 19] = [
+        Flag::KeepRecording,
         Flag::UpdateCheck,
         Flag::UpdatePrereleases,
         Flag::PerfAdvanced,
@@ -76,6 +79,7 @@ impl Flag {
     /// The table of `fork.toml` it is written in.
     pub fn section(self) -> &'static str {
         match self {
+            Flag::KeepRecording => "general",
             Flag::UpdateCheck | Flag::UpdatePrereleases => "updates",
             Flag::SensorsPawnio | Flag::SensorsNvapi => "sensors",
             _ => "performance",
@@ -85,6 +89,7 @@ impl Flag {
     /// Its name in that table, which stays when the label is reworded.
     pub fn key(self) -> &'static str {
         match self {
+            Flag::KeepRecording => "keep_recording",
             Flag::UpdateCheck => "daily_check",
             Flag::UpdatePrereleases => "prereleases",
             Flag::PerfAdvanced => "advanced",

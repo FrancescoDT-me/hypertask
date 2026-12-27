@@ -211,6 +211,24 @@ pub fn fork_sensors_nvapi() -> &'static str {
 pub fn fork_sensors_nvapi_desc() -> &'static str {
     t!("Temperature, clock and fan of NVIDIA graphics cards through the driver's own NVAPI")
 }
+pub fn fork_general() -> &'static str {
+    t!("General")
+}
+pub fn fork_keep_recording() -> &'static str {
+    t!("Keep recording with the window closed")
+}
+pub fn fork_keep_recording_desc() -> &'static str {
+    t!("Closing the window leaves an icon by the clock, and HyperTask goes on measuring every second. A click on it opens the window, a right click has Quit")
+}
+pub fn fork_tray_tip() -> &'static str {
+    t!("HyperTask is recording")
+}
+pub fn fork_tray_open() -> &'static str {
+    t!("Open HyperTask")
+}
+pub fn fork_tray_quit() -> &'static str {
+    t!("Quit HyperTask")
+}
 pub fn fork_about() -> &'static str {
     t!("About")
 }

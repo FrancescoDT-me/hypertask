@@ -9,6 +9,7 @@ pub mod install;
 pub mod perf;
 pub mod promote;
 pub mod settings_page;
+pub mod tray;
 pub mod ui;
 pub mod update;
 

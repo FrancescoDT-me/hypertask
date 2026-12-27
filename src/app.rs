@@ -1705,7 +1705,7 @@ fn page_index(page: Page) -> usize {
 }
 
 /// The window's HWND (0 elsewhere or without one), for HyperGlass.
-fn hwnd_of(window: &Window) -> isize {
+pub(crate) fn hwnd_of(window: &Window) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
