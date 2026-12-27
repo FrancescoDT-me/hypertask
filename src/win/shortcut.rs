@@ -160,6 +160,7 @@ fn read_link(path: &Path) -> anyhow::Result<(PathBuf, u16)> {
 
 /// Writes the shortcut to `exe` with `key`, replacing one there, and tells Explorer so it picks the key up.
 fn write_link(path: &Path, exe: &Path, key: Hotkey) -> anyhow::Result<()> {
+    let exe = &crate::fork::install::shortcut_target(exe); // fork: the installed copy, also from a test build
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         link.SetPath(PCWSTR(wide(exe).as_ptr()))?;

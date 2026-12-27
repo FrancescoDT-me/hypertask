@@ -104,6 +104,13 @@ fn target_dir() -> Option<PathBuf> {
     }
 }
 
+/// What the Start menu shortcut and its key start: the installed copy when there is one, so a test build that sets the
+/// key does not take it over. `exe`, a file of another name (the tests) or without an installed copy, stays as it is.
+pub fn shortcut_target(exe: &Path) -> PathBuf {
+    let ours = exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case(EXE));
+    target_dir().map(|dir| dir.join(EXE)).filter(|installed| ours && installed.is_file()).unwrap_or_else(|| exe.to_path_buf())
+}
+
 fn sha256(bytes: &[u8]) -> Result<String, String> {
     use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
     let mut hash = [0u8; 32];
@@ -305,6 +312,15 @@ mod tests {
         replace(&src, &sha256(b"def").unwrap(), &dir).unwrap();
         assert_eq!(std::fs::read(dir.join(EXE)).unwrap(), b"def");
         assert_eq!(names(), [EXE]);
+    }
+
+    #[test]
+    fn the_shortcut_starts_the_installed_copy() {
+        let build = Path::new(r"D:\build\release\hypertask.exe");
+        let installed = target_dir().unwrap().join(EXE);
+        assert_eq!(shortcut_target(build), if installed.is_file() { installed } else { build.to_path_buf() });
+        let other = Path::new(r"D:\build\debug\deps\hypertask-1234.exe");
+        assert_eq!(shortcut_target(other), other);
     }
 
     /// A program that runs from the installed place does not stop its own update.
