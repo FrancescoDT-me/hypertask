@@ -36,6 +36,7 @@ struct ApiAsset {
 #[derive(serde::Deserialize)]
 struct ApiRelease {
     tag_name: String,
+    body: Option<String>,
     #[serde(default)]
     draft: bool,
     #[serde(default)]
@@ -46,6 +47,8 @@ struct ApiRelease {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForkRelease {
     pub tag: ForkTag,
+    /// What is new since the running build: each newer release's version and its notes, newest first.
+    pub notes: String,
     /// The zip and its .sha256, as paths on github.com.
     zip: String,
     sha: String,
@@ -65,9 +68,22 @@ fn newest(list: &[ApiRelease]) -> Option<ForkRelease> {
             let tag = ForkTag::parse(&r.tag_name)?;
             let name = format!("hypertask-{}-{ARCH}.zip", tag.shown());
             let find = |name: &str| r.assets.iter().find(|a| a.name == name).and_then(|a| asset_path(&a.browser_download_url));
-            Some(ForkRelease { zip: find(&name)?, sha: find(&format!("{name}.sha256"))?, tag })
+            Some(ForkRelease { zip: find(&name)?, sha: find(&format!("{name}.sha256"))?, notes: String::new(), tag })
         })
         .max_by(|a, b| a.tag.order().cmp(&b.tag.order()))
+}
+
+/// The notes of every release after `running` up to `newest`, each under its version, newest first; `newest`'s own also
+/// when it is the running build's.
+fn notes_since(list: &[ApiRelease], running: (&Version, u32), newest: &ForkTag) -> String {
+    let mut found: Vec<(ForkTag, &str)> = list
+        .iter()
+        .filter(|r| !r.draft)
+        .filter_map(|r| Some((ForkTag::parse(&r.tag_name)?, r.body.as_deref()?.trim())))
+        .filter(|(tag, body)| !body.is_empty() && (tag == newest || (tag.order() > running && tag.order() < newest.order())))
+        .collect();
+    found.sort_by(|a, b| b.0.order().cmp(&a.0.order()));
+    found.iter().map(|(tag, body)| format!("## {}\n{body}", tag.shown())).collect::<Vec<_>>().join("\n\n")
 }
 
 /// Worth offering: newer than the running build, or the same one while no HyperTask is installed. `installed`: there is
@@ -89,7 +105,8 @@ pub fn check() -> Result<Option<ForkRelease>, String> {
     let list: Vec<ApiRelease> = serde_json::from_slice(&body).map_err(|e| format!("GitHub's reply: {e}"))?;
     let base = Version::parse(super::base_version()).ok_or("this build's version")?;
     let installed = target_dir().is_some_and(|dir| dir.join(EXE).is_file());
-    Ok(newest(&list).filter(|r| offered(r, &base, super::FORK_REVISION, installed)))
+    let release = newest(&list).filter(|r| offered(r, &base, super::FORK_REVISION, installed));
+    Ok(release.map(|r| ForkRelease { notes: notes_since(&list, (&base, super::FORK_REVISION), &r.tag), ..r }))
 }
 
 /// `C:\Program Files\HyperTask`, from Windows and not from an environment variable, which the user's programs can set.
@@ -262,7 +279,7 @@ mod tests {
         if with_hash {
             assets.push(asset(format!("{name}.sha256")));
         }
-        ApiRelease { tag_name: tag.into(), draft, assets }
+        ApiRelease { tag_name: tag.into(), body: Some(format!("- in {shown}\r\n")), draft, assets }
     }
 
     #[test]
@@ -279,6 +296,32 @@ mod tests {
         assert_eq!(r.tag.shown(), "0.3.1-fork.2");
         assert!(r.sha.ends_with(".zip.sha256") && r.zip.starts_with("/FrancescoDT-me/hypertask/releases/download/"));
         assert_eq!(newest(&[]), None);
+    }
+
+    #[test]
+    fn the_notes_cover_every_release_that_was_skipped() {
+        let list = [
+            release("fork-v0.3.1-4", false, true),
+            release("fork-v0.3.2-4", false, true),
+            release("fork-v0.3.2-6", false, true),
+            release("fork-v0.3.2-5", false, true),
+            release("fork-v0.3.2-7", true, true),
+        ];
+        let base = Version::parse("0.3.1").unwrap();
+        let tag = newest(&list).unwrap().tag;
+        let expected = "## 0.3.2-fork.6\n- in 0.3.2-fork.6\n\n## 0.3.2-fork.5\n- in 0.3.2-fork.5\n\n## 0.3.2-fork.4\n- in 0.3.2-fork.4";
+        assert_eq!(notes_since(&list, (&base, 4), &tag), expected);
+        // the same build, offered because none is installed
+        assert_eq!(notes_since(&list, (&tag.version, 6), &tag), "## 0.3.2-fork.6\n- in 0.3.2-fork.6");
+    }
+
+    /// The release's workflow takes its notes from there, and stops without them.
+    #[test]
+    fn the_changelog_names_this_revision() {
+        let changelog = include_str!("../../FORK_CHANGELOG.md");
+        assert!(changelog.is_ascii(), "the workflow's console would garble it");
+        let ending = format!("-fork.{}", super::super::FORK_REVISION);
+        assert!(changelog.lines().filter_map(|l| l.strip_prefix("## ")?.split(' ').next()).any(|version| version.ends_with(&ending)), "{ending} is not in FORK_CHANGELOG.md");
     }
 
     #[test]

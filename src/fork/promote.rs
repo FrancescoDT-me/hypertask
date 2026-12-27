@@ -42,6 +42,11 @@ impl ForkTag {
     pub fn shown(&self) -> String {
         format!("{}-fork.{}", self.base.trim_start_matches(['v', 'V']), self.revision)
     }
+
+    /// Its release's page.
+    pub fn url(&self) -> String {
+        format!("{}/releases/tag/fork-{}-{}", super::FORK_REPO, self.base, self.revision)
+    }
 }
 
 /// Where the fork's move to one tag of the original stands.

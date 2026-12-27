@@ -2,8 +2,8 @@
 //!
 //! The test runs on GitHub, in the fork's own workflow `.github/workflows/fork-compat.yml`: it merges the
 //! original's tag into the fork, then runs clippy, the tests and a release build. HyperTask starts it and reads its
-//! result through the GitHub CLI (`gh`), so it keeps no token of its own: `gh` is signed in already, or the test is
-//! started by hand from the Actions page (`actions_url`).
+//! result through the GitHub CLI (`gh`), so it keeps no token of its own. Only an
+//! account that may write to the fork can start it: on any other PC the test is not shown (`Compat::NotOurs`).
 //!
 //! Every function here waits on `gh` (a network call): run them on a thread of their own (`crate::blocking::run`).
 
@@ -15,11 +15,6 @@ pub const REPO: &str = "FrancescoDT-me/hypertask";
 const WORKFLOW: &str = "fork-compat.yml";
 /// The branch with the fork's changes, the one the workflow merges into (and the fork's default branch on GitHub).
 const BRANCH: &str = "custom";
-
-/// The workflow's page, where "Run workflow" starts it by hand.
-pub fn actions_url() -> String {
-    format!("https://github.com/{REPO}/actions/workflows/{WORKFLOW}")
-}
 
 /// The workflow's run name for a tag (its `run-name`): how a run is found again.
 fn run_title(tag: &str) -> String {
@@ -33,8 +28,9 @@ pub enum Compat {
     Unknown,
     /// Looked up: no run for this tag.
     NotRun,
-    /// `gh` is missing or not signed in: the test is started from the Actions page.
-    NoGh,
+    /// This PC's `gh` may not write to the fork (or there is none, or nobody is signed in): the test and the fork's
+    /// move are for who maintains it, and are not shown.
+    NotOurs,
     /// Asked for; GitHub has not listed the run yet.
     Starting,
     Running { url: String },
@@ -98,9 +94,23 @@ pub fn gh(args: &[&str]) -> Result<String, String> {
     }
 }
 
-/// Whether `gh` is there and signed in to GitHub.
-pub fn gh_ready() -> bool {
-    gh(&["auth", "status"]).is_ok()
+/// Where the test for `tag` stands, for who maintains the fork; `NotOurs` for everyone else.
+pub fn lookup_ours(tag: &str) -> Compat {
+    match maintains(gh(&["api", &format!("repos/{REPO}"), "--jq", ".permissions.push"])) {
+        Ok(true) => lookup(tag),
+        Ok(false) => Compat::NotOurs,
+        Err(e) => Compat::Error(e),
+    }
+}
+
+/// Reads `gh`'s answer. No `gh`, or nobody signed in to it, is a no; any other failure (the network, a sign-in that
+/// ran out) is not an answer.
+fn maintains(answer: Result<String, String>) -> Result<bool, String> {
+    match answer {
+        Ok(push) => Ok(push.trim() == "true"),
+        Err(e) if e.starts_with("gh: ") || e.contains("gh auth login") => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 /// Asks GitHub to run the test for `tag`.
@@ -290,13 +300,22 @@ mod tests {
     #[test]
     #[ignore]
     fn the_test_of_the_base_passed() {
-        assert!(gh_ready());
+        assert_ne!(lookup_ours("v0.3.0"), Compat::NotOurs, "gh must be signed in as who maintains the fork");
         assert!(matches!(lookup("v0.3.0"), Compat::Passed { .. }), "{:?}", lookup("v0.3.0"));
         assert_eq!(lookup("v0.0.1"), Compat::NotRun);
         // the run of 2026-12-22 with a tag that is not a version: the workflow's own annotation is read
         let Compat::Failed { step, line, .. } = lookup("bad-tag") else { panic!("{:?}", lookup("bad-tag")) };
         assert_eq!(step, "tag");
         assert!(line.contains("is not a version tag"), "{line}");
+    }
+
+    #[test]
+    fn only_who_may_write_to_the_fork_maintains_it() {
+        assert_eq!(maintains(Ok("true\n".into())), Ok(true));
+        assert_eq!(maintains(Ok("false\n".into())), Ok(false));
+        assert_eq!(maintains(Err("gh: program not found".into())), Ok(false));
+        assert_eq!(maintains(Err("To get started with GitHub CLI, please run:  gh auth login".into())), Ok(false));
+        assert!(maintains(Err("error connecting to api.github.com".into())).is_err());
     }
 
     #[test]

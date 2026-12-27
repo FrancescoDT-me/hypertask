@@ -70,6 +70,8 @@ pub struct SettingsView {
     perf_open: bool,
     /// The original's card is open, showing the start of its changelog.
     notes_open: bool,
+    /// The same for the fork's card.
+    fork_notes_open: bool,
     scroll: ScrollHandle,
     /// A write is on its way, and another change came while it was.
     saving: bool,
@@ -114,7 +116,7 @@ impl SettingsView {
             }
         })
         .detach();
-        Self { config: config::current(), palette: Palette::dark(None), motion: false, perf_open: false, notes_open: false, scroll: ScrollHandle::new(), saving: false, dirty: false,
+        Self { config: config::current(), palette: Palette::dark(None), motion: false, perf_open: false, notes_open: false, fork_notes_open: false, scroll: ScrollHandle::new(), saving: false, dirty: false,
             promote: (String::new(), Promote::Unknown), promote_asked: false, release: None, looked: Looked::Not, install: Install::Idle }
     }
 
@@ -312,7 +314,8 @@ impl SettingsView {
         Some(state_row(&p, icon, self.motion, title, line, buttons))
     }
 
-    /// The fork's own release: the one to install, or how the last look for one went.
+    /// The fork's own release: the one to install, its header opening to what is new since this build, or how the last
+    /// look for one went.
     fn release_card(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let Some(release) = &self.release else {
@@ -335,8 +338,24 @@ impl SettingsView {
         let button = ui::button("fork-install", &p, text::fork_install(), true, self.install != Install::Working, move |_, cx| {
             let _ = view.update(cx, |v, cx| v.run_install(cx));
         });
-        let body = ui::state_body(&p, icon, self.motion, text::fork_this_title().into(), line.into(), button);
-        ui::shell(&p).child(body).into_any_element()
+        let url = release.tag.url();
+        let page = ui::button("fork-install-notes", &p, text::fork_release_notes(), false, true, move |_, _| super::open_url_owned(url.clone()));
+        let control = h_flex().gap_2().items_center().child(page).child(button).into_any_element();
+        let title = text::fork_this_title();
+        let notes = update::notes_preview(&release.notes, 40);
+        // while it is installed, or once that failed, the header says that with its ring or cross
+        if notes.is_empty() || self.install != Install::Idle {
+            return ui::shell(&p).child(ui::state_body(&p, icon, self.motion, title.into(), line.into(), control)).into_any_element();
+        }
+        let view = cx.entity().downgrade();
+        let turn = move |_: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |v, cx| {
+                v.fork_notes_open = !v.fork_notes_open;
+                cx.notify();
+            });
+        };
+        ui::expander("fork-this", &p, icon, title, None, Some(line), control, self.fork_notes_open, turn, vec![notes_text(&p, &notes)])
+            .into_any_element()
     }
 
     pub fn set_look(&mut self, look: &Look, cx: &mut Context<Self>) {
@@ -366,7 +385,7 @@ impl SettingsView {
         cx.spawn(async move |this, cx| {
             let t = tag.clone();
             let found = crate::blocking::run("hypertask-fork-compat", move || {
-                if compat::gh_ready() { compat::lookup(&t) } else { Compat::NoGh }
+                compat::lookup_ours(&t)
             })
             .await;
             let Some(found) = found else { return };
@@ -386,10 +405,6 @@ impl SettingsView {
     /// "Compatibility test": starts the fork's workflow through `gh`, or opens its Actions page without `gh`.
     fn run_compat(&mut self, tag: String, cx: &mut Context<Self>) {
         let now = compat::status(&tag);
-        if now == Compat::NoGh {
-            super::open_url_owned(compat::actions_url());
-            return;
-        }
         if now.pending() {
             return;
         }
@@ -443,12 +458,13 @@ impl SettingsView {
     }
 
     /// The compatibility test's row under a new release: its button, and "Open on GitHub" when there is a run to see.
-    fn compat_row(&self, tag: &str, cx: &mut Context<Self>) -> AnyElement {
+    /// None until it is known that this PC may start it.
+    fn compat_row(&self, tag: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.palette;
         let state = compat::status(tag);
         let (icon, line) = match &state {
-            Compat::Unknown | Compat::NotRun => ("icons/list-checks.svg", text::fork_compat_offer(tag)),
-            Compat::NoGh => ("icons/badge-info.svg", text::fork_compat_no_gh().to_string()),
+            Compat::Unknown | Compat::NotOurs => return None,
+            Compat::NotRun => ("icons/list-checks.svg", text::fork_compat_offer(tag)),
             Compat::Starting => (ui::WAITING, text::fork_compat_starting().to_string()),
             Compat::Running { .. } => (ui::WAITING, text::fork_compat_running().to_string()),
             Compat::Passed { .. } => ("icons/circle-check.svg", text::fork_compat_passed().to_string()),
@@ -473,7 +489,7 @@ impl SettingsView {
             let _ = view.update(cx, |v, cx| v.run_compat(tag, cx));
         }));
         let title = if icon == ui::FAILED { text::fork_not_compatible() } else { text::fork_compat_test() };
-        state_row(&p, icon, self.motion, title, line, buttons)
+        Some(state_row(&p, icon, self.motion, title, line, buttons))
     }
 
     /// The daily check's switch, with "Check now" beside it: one look for both the fork's and the original's releases.
@@ -503,7 +519,13 @@ impl SettingsView {
             Status::UpToDate { newest } => ("icons/circle-check.svg", text::fork_update_up_to_date(newest), None, vec![]),
             Status::Failed(error) => ("icons/badge-alert.svg", text::fork_update_failed(error), None, vec![]),
             Status::Available(release) => {
-                let line = if release.prerelease {
+                let ours = compat::status(&release.tag) != Compat::NotOurs;
+                let included = self.release.as_ref().is_some_and(|fork| fork.tag.version >= release.version);
+                let line = if !ours && included {
+                    text::fork_update_included(&release.tag)
+                } else if !ours {
+                    text::fork_update_later(&release.tag)
+                } else if release.prerelease {
                     text::fork_update_available_pre(&release.tag)
                 } else {
                     text::fork_update_available(&release.tag)
@@ -512,7 +534,7 @@ impl SettingsView {
                 let notes_button = ui::button("fork-update-notes", &p, text::fork_release_notes(), false, true, move |_, _| {
                     super::open_url_owned(url.clone())
                 });
-                compat_row = Some(self.compat_row(&release.tag, cx));
+                compat_row = self.compat_row(&release.tag, cx);
                 promote_row = self.promote_row(&release.tag, cx);
                 let preview = update::notes_preview(&release.notes, 12);
                 ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![notes_button])
@@ -522,14 +544,6 @@ impl SettingsView {
         let card = match notes {
             Some(notes) => {
                 let view = cx.entity().downgrade();
-                let notes = div()
-                    .pl(px(56.))
-                    .pr_4()
-                    .py_2()
-                    .text_xs()
-                    .text_color(p.text_secondary)
-                    .whitespace_normal()
-                    .children(notes.lines().map(|l| div().min_h(px(8.)).child(l.to_string())).collect::<Vec<_>>());
                 let turn = move |_: &mut Window, cx: &mut App| {
                     let _ = view.update(cx, |v, cx| {
                         v.notes_open = !v.notes_open;
@@ -537,7 +551,7 @@ impl SettingsView {
                     });
                 };
                 let title = text::fork_original_title();
-                ui::expander("fork-original", &p, icon, title, None, Some(line), control, self.notes_open, turn, vec![notes.into_any_element()])
+                ui::expander("fork-original", &p, icon, title, None, Some(line), control, self.notes_open, turn, vec![notes_text(&p, &notes)])
             }
             None => ui::shell(&p)
                 .child(ui::state_body(&p, icon, self.motion, text::fork_original_title().into(), line.into(), control)),
@@ -635,6 +649,19 @@ fn state_row(p: &Palette, icon: &'static str, motion: bool, title: &'static str,
     v_flex()
         .child(div().h(px(1.)).bg(p.divider))
         .child(ui::state_body(p, icon, motion, title.into(), line.into(), control))
+        .into_any_element()
+}
+
+/// The start of a changelog, under the header of the card it belongs to.
+fn notes_text(p: &Palette, notes: &str) -> AnyElement {
+    div()
+        .pl(px(56.))
+        .pr_4()
+        .py_2()
+        .text_xs()
+        .text_color(p.text_secondary)
+        .whitespace_normal()
+        .children(notes.lines().map(|l| div().min_h(px(8.)).child(l.to_string())).collect::<Vec<_>>())
         .into_any_element()
 }
 

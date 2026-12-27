@@ -606,10 +606,16 @@
   "en": "Could not reach the compatibility test: {error}"
  },
  {
-  "id": "7b1b4ea4",
-  "key": "The GitHub CLI (gh) is not signed in: the test starts from the Actions page",
-  "tr": "The GitHub CLI (gh) is not signed in: the test starts from the Actions page",
-  "en": "The GitHub CLI (gh) is not signed in: the test starts from the Actions page"
+  "id": "24669a24",
+  "key": "HyperTask {version} is out. This fork will include it in a later release",
+  "tr": "HyperTask {version} is out. This fork will include it in a later release",
+  "en": "HyperTask {version} is out. This fork will include it in a later release"
+ },
+ {
+  "id": "ffbeb0c1",
+  "key": "HyperTask {version} is out. The release of this fork that is ready to install includes it",
+  "tr": "HyperTask {version} is out. The release of this fork that is ready to install includes it",
+  "en": "HyperTask {version} is out. The release of this fork that is ready to install includes it"
  },
  {
   "id": "24804c99",

@@ -247,9 +247,11 @@ pub fn set_fork_waits(waits: bool) {
     FORK_WAITS.store(waits, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// A new release waits, of the original or of the fork.
+/// A new release waits, of the fork or of the original; the original's only for who can bring it into the fork.
 pub fn waits() -> bool {
-    FORK_WAITS.load(std::sync::atomic::Ordering::Relaxed) || matches!(status(), Status::Available(_))
+    use super::compat::{self, Compat};
+    FORK_WAITS.load(std::sync::atomic::Ordering::Relaxed)
+        || matches!(status(), Status::Available(r) if !matches!(compat::status(&r.tag), Compat::Unknown | Compat::NotOurs))
 }
 
 /// The rail's icon for the Settings page: an arrow while a new release waits.

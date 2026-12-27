@@ -313,8 +313,11 @@ pub fn fork_compat_failed_step(step: &str) -> String {
 pub fn fork_compat_error(error: &str) -> String {
     fill(t!("Could not reach the compatibility test: {error}"), &[("error", error)])
 }
-pub fn fork_compat_no_gh() -> &'static str {
-    t!("The GitHub CLI (gh) is not signed in: the test starts from the Actions page")
+pub fn fork_update_later(version: &str) -> String {
+    fill(t!("HyperTask {version} is out. This fork will include it in a later release"), &[("version", version)])
+}
+pub fn fork_update_included(version: &str) -> String {
+    fill(t!("HyperTask {version} is out. The release of this fork that is ready to install includes it"), &[("version", version)])
 }
 pub fn fork_open_run() -> &'static str {
     t!("Open on GitHub")
