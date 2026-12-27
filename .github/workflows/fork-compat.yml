@@ -6,7 +6,7 @@ name: Fork compatibility
 # It merges that tag into `custom`, then runs clippy, the tests and a release build. Conflicts that are only two
 # additions in the same place are settled by .github/fork-merge.py. Nothing is pushed: the Actions token may not write
 # commits that touch .github/workflows (this file is one). The merge that passed is kept as the artifact "merge", a git
-# bundle: "Update the fork" pushes that very commit from the PC. Each failure leaves an annotation titled
+# bundle: "Update the fork" pushes that very commit from the maintainer's machine. Each failure leaves an annotation titled
 # "FORK-COMPAT ..." with the conflicting files or the first error line: the Settings page shows it.
 run-name: Compatibility with ${{ inputs.tag }}
 
@@ -74,7 +74,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: fork-compat
+          # fork-release.yml takes the dependencies built here: same key, same CARGO_* variables
+          shared-key: fork
 
       # Without `-D warnings`: each new Rust brings new style warnings, also for the original's code. What does not
       # compile, and what clippy holds for a mistake, still fails.

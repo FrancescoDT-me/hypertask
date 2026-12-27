@@ -19,6 +19,8 @@ jobs:
         shell: pwsh
     env:
       TAG: ${{ github.ref_name }}
+      # as in fork-compat.yml: the cache's key counts the CARGO_* variables
+      CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v5
 
@@ -42,11 +44,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: fork-release
+          # Only read, from the last compatibility test: that one runs on `custom`, whose cache every tag may read. One
+          # saved here would belong to this tag alone: over 1 GB of the 10 GB a repository has, and of use to nobody.
+          shared-key: fork
+          save-if: false
 
       - name: Build
         env:
-          HYPERTASK_FORK_RELEASE: "1" # read by src/fork/mod.rs: not a copy built on a PC
+          HYPERTASK_FORK_RELEASE: "1" # read by src/fork/mod.rs: not a local build
         run: cargo build --release --locked
 
       - name: Zip and publish
