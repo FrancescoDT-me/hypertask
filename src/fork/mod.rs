@@ -32,7 +32,7 @@ pub fn fork_version() -> String {
     format!("{}-fork.{FORK_REVISION}", base_version())
 }
 
-/// Whether .github/workflows/fork-release.yml built this copy. One built on a PC has the number of the last release, but
+/// Whether .github/workflows/fork-release.yml built this copy. A local build has the number of the last release, but
 /// maybe other code: its version says so.
 pub fn released() -> bool {
     option_env!("HYPERTASK_FORK_RELEASE").is_some()

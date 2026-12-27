@@ -1,6 +1,6 @@
 //! NVIDIA's cards through NVAPI (`nvapi64.dll`, which their driver installs): temperature, clocks and fan. Not through
-//! the management library the Power panel asks for watts (`nvml.dll`): on the reference PC (GeForce GTX 960M) that one
-//! gives 0 °C where this one gives the card's temperature.
+//! the management library the Power panel asks for watts (`nvml.dll`): on some mobile cards that one gives
+//! 0 °C where this one gives the card's temperature.
 //!
 //! The functions have no names in the library but numbers, which NVIDIA publishes with the interface's headers
 //! (https://github.com/NVIDIA/nvapi, `nvapi_interface.h`).

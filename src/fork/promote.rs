@@ -1,6 +1,6 @@
 //! Phase 2, third part: moving the fork to a new release of the original, once its compatibility test has passed.
 //!
-//! Done from this PC with `git` and the GitHub CLI's sign-in, not by a workflow: the Actions token may not push
+//! Done locally with `git` and the GitHub CLI's sign-in, not by a workflow: the Actions token may not push
 //! commits that touch .github/workflows, and the fork has some. In a temporary clone (never the user's own checkout)
 //! the merge the test made and tested is taken from GitHub (`compat::download_merge`), then one atomic push moves
 //! `main` to the original's tag, `custom` to that merge, and adds two tags: `fork-<tag>-<revision>`, which starts `.github/workflows/fork-release.yml`
@@ -162,7 +162,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let out = Command::new("git")
-        // the GitHub CLI's sign-in, whatever helper this PC has: the empty one clears the list first
+        // the GitHub CLI's sign-in, whatever helper is configured: the empty one clears the list first
         .args(["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"])
         // nothing here may touch line endings
         .args(["-c", "core.autocrlf=false", "-c", "core.longpaths=true"])

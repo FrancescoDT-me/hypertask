@@ -665,8 +665,8 @@ impl ProcessesView {
         }
         .into();
         let this = cx.entity().downgrade();
-        let ok = cx.focus_handle();
-        let focus = ok.clone(); // fork: Enter presses the lit button
+        let ok = cx.focus_handle(); // fork: Enter presses the lit button
+        let focus = ok.clone(); // fork:
         window.open_alert_dialog(cx, move |alert, _, cx| {
             let this = this.clone();
             let targets = targets.clone();

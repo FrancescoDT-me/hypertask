@@ -289,7 +289,7 @@ fn ec_byte(ec: &Module, register: u8) -> Option<u8> {
 mod tests {
     use super::*;
 
-    // as read on the reference PC (Core i7-6700HQ, ASUS N552VW), 2026-12-27
+    // register values as real hardware gives them
     #[test]
     fn a_core_counts_down_from_its_limit() {
         let limit = limit(0x564_0000).unwrap();

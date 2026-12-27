@@ -111,8 +111,8 @@ mod tests {
 
     #[test]
     fn a_card_is_the_same_with_and_without_its_maker() {
-        assert!(same_card("GeForce GTX 960M", "NVIDIA GeForce GTX 960M"));
-        assert!(!same_card("GeForce GTX 960M", "Intel(R) HD Graphics 530"));
+        assert!(same_card("GeForce RTX 4070", "NVIDIA GeForce RTX 4070"));
+        assert!(!same_card("GeForce RTX 4070", "Intel(R) UHD Graphics 770"));
     }
 
     #[test]
