@@ -295,9 +295,10 @@ pub struct TaskManager {
     _subs: Vec<Subscription>,
     /// HyperTask's Start menu shortcut and its key (issue 1); `None` until it has been read.
     shortcut: Option<crate::win::shortcut::State>,
-    /// The Task Manager replacement's state, read once in the background at start and after each toggle
-    /// (gelenmedya/hypertask#1): the registry is never read on the UI thread, let alone every frame.
+    /// Only the latest background read may update the Task Manager menu (40).
     replacement: Option<crate::win::replace::Replacement>,
+    replacement_read: Option<Task<()>>,
+    changing_replacement: bool,
 }
 
 impl TaskManager {
@@ -370,18 +371,6 @@ impl TaskManager {
             }
             Some(Err(e)) => log::warn!("could not read the Start menu shortcut: {e:#}"),
             None => {}
-        })
-        .detach();
-
-        // the Task Manager replacement: read once in the background, kept in a field, never per frame
-        let replacement = crate::blocking::run("hypertask-ifeo-read", crate::win::replace::replacement);
-        cx.spawn(async move |this, cx| {
-            if let Some(r) = replacement.await {
-                let _ = this.update(cx, |this, cx| {
-                    this.replacement = Some(r);
-                    cx.notify();
-                });
-            }
         })
         .detach();
 
@@ -507,7 +496,9 @@ impl TaskManager {
             }),
             // Ctrl released in another window is never seen here: the hold ends with the keyboard
             cx.observe_window_activation(window, |this, window, cx| {
-                if !window.is_window_active() && this.hold.lost_focus() && !this.frozen {
+                if window.is_window_active() {
+                    this.refresh_replacement(cx);
+                } else if this.hold.lost_focus() && !this.frozen {
                     this.set_paused(false, cx);
                 }
             }),
@@ -610,8 +601,11 @@ impl TaskManager {
             wait_armed: false,
             shortcut: None,
             replacement: None,
+            replacement_read: None,
+            changing_replacement: false,
             _subs: subs,
         };
+        this.refresh_replacement(cx);
         // the charts show "—" from the first frame, before any snapshot
         this.rebuild_readings();
         // so the keys of the page act from the first moment
@@ -1193,7 +1187,26 @@ impl TaskManager {
         .detach();
     }
 
-    /// The sidebar's Task Manager replacement row (gelenmedya/hypertask#1): confirms first, because the change
+    /// Another program can change what the taskbar opens while HyperTask is in the background (40).
+    fn refresh_replacement(&mut self, cx: &mut Context<Self>) {
+        // The permission prompt can bring us back before the helper has finished. Its own read follows the change.
+        if self.changing_replacement {
+            return;
+        }
+        let read = crate::blocking::run("hypertask-ifeo-read", crate::win::replace::replacement);
+        // Dropping the previous task stops a slower read from putting the old checkmark back.
+        self.replacement_read = Some(cx.spawn(async move |this, cx| {
+            let state = read.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.replacement != state {
+                    this.replacement = state;
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    /// The title bar's Task Manager replacement menu (gelenmedya/hypertask#1): confirms first, because the change
     /// is system-wide and needs administrator rights, then runs the elevated helper (`crate::elevate`) on a
     /// background thread and reports how it ended. The state shown comes from the field (`self.replacement`),
     /// re-read in the background after the toggle settles — a declined prompt or a refused write shows the
@@ -1226,23 +1239,27 @@ impl TaskManager {
                 .on_ok(move |_, window, cx| {
                     let lang = lang.clone();
                     let theme = theme.clone();
-                    let job = crate::blocking::run("hypertask-replace", move || {
+                    let _ = this.update(cx, |this, cx| {
+                        this.replacement_read = None;
+                        this.replacement = None;
+                        this.changing_replacement = true;
+                        cx.notify();
                         let toggle = if enable { crate::elevate::Toggle::Replace } else { crate::elevate::Toggle::Restore };
-                        crate::elevate::run_toggle(toggle, Some(&lang), Some(&theme))
-                    });
-                    let _ = this.update(cx, |_this, cx| {
+                        let job = crate::blocking::run("hypertask-replace", move || {
+                            crate::elevate::run_toggle(toggle, Some(&lang), Some(&theme))
+                        });
                         cx.spawn_in(window, async move |this, cx| {
                             let outcome = job.await.unwrap_or(crate::elevate::Outcome::Declined);
                             // whatever the helper reported, read the registry's truth back in the background
                             let fresh = crate::blocking::run("hypertask-ifeo-read", crate::win::replace::replacement);
                             let state = fresh.await;
+                            let outcome = outcome.verified(toggle, state.as_ref());
                             let _ = cx.update(|window, cx| {
-                                if let Some(state) = state {
-                                    let _ = this.update(cx, |this, cx| {
-                                        this.replacement = Some(state);
-                                        cx.notify();
-                                    });
-                                }
+                                let _ = this.update(cx, |this, cx| {
+                                    this.changing_replacement = false;
+                                    this.replacement = state;
+                                    cx.notify();
+                                });
                                 match outcome {
                                     crate::elevate::Outcome::Done => {
                                         let note = if enable {
