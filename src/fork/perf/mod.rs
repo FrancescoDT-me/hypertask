@@ -3,7 +3,7 @@
 //! `sample` on the collector's thread, `Data` inside `Histories`, `body`, `replaces` and `cards` on the Performance
 //! page, `page` in its place, `tiles` in the Now strip. With an option off its part of the page is the original's, untouched.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -16,7 +16,7 @@ use crate::fork::config::{Flag, active};
 use crate::history::{Histories, History, NET_FLOOR, POINTS, RETAINED, nice_ceiling};
 use crate::look::Look;
 use crate::look::palette::Palette;
-use crate::perf::{ChartSize, PerfState, decimated, focused_span};
+use crate::perf::{PerfState, decimated, focused_span};
 use crate::procs::strip::StripState;
 use crate::snapshot::{ProcInfo, Snapshot};
 
@@ -25,9 +25,9 @@ pub use limits::watches;
 
 // what moves, for all of them
 mod stage;
-// one chart per processor
+// task manager layout
 mod cores;
-// one chart per processor, details under the pointer
+// task manager layout, details under the pointer
 mod loads;
 // memory by program
 mod programs;
@@ -105,16 +105,13 @@ pub struct Data {
     pushed: usize,
     pushed_shown: usize,
     stage: stage::Stage,
-    /// How high the closed memory panel's body came out in the last frame, legends and all, 0 with none of them. The
-    /// CPU panel beside it is made as high, so no hole is left under it.
-    memory_height: Rc<Cell<f32>>,
     /// The program picked in the memory panel; `None`: the heaviest.
     pick: Rc<RefCell<Option<Pick>>>,
     /// The one the memory chart drew in this frame, picked or not: the list under it marks the same.
     drawn: Rc<RefCell<Option<Pick>>>,
-    // one chart per processor
+    // task manager layout
     cores: PerSample<(usize, Option<usize>), cores::View>,
-    // one chart per processor, details under the pointer
+    // task manager layout, details under the pointer
     loads: loads::Loads,
     // memory by program
     programs: programs::Programs,
@@ -152,12 +149,12 @@ impl Data {
     /// Every snapshot, also while the pages are paused: the histories have no hole.
     pub fn push(&mut self, snap: &Snapshot) {
         self.pushed += 1;
-        // one chart per processor, details under the pointer
+        // task manager layout, details under the pointer
         self.loads.push(snap);
         // details under the pointer
         self.past.push(active(Flag::HoverCards), snap);
         // memory by program
-        self.programs.push(active(Flag::MemoryByProgram), snap);
+        self.programs.push(snap);
         // separate graphics cards
         self.gpu.push(active(Flag::GpuSplit), snap);
         // separate reads and writes
@@ -483,15 +480,11 @@ fn chart_body(
     s: &PerfState,
     look: &Look,
 ) -> AnyElement {
-    let memory_height = &s.histories.fork.memory_height;
     let hour = span != POINTS;
     match device {
-        // One chart per processor, when the page's buttons ask for them. The layout is ours, and so is its grid.
-        Device::Cpu if s.logical_processors && (active(Flag::CpuCores) || height.is_some()) => {
-            // as high as the size chosen for the card; at the usual one also as the memory's panel beside it
-            let size = s.sizes.get(&device.key()).copied().unwrap_or_default();
-            let beside = if hour || size != ChartSize::Medium { 0. } else { memory_height.get() };
-            cores::body(original, span, height.unwrap_or(size.chart_height(hour).max(beside)), s, look)
+        // one chart per processor, when the page's buttons ask for them: the layout is ours, and so is its grid
+        Device::Cpu if s.logical_processors && height.is_some() => {
+            cores::body(original, span, height.unwrap_or_default(), s, look)
         }
         // the original's own grid: nothing of ours fits over it
         Device::Cpu if s.logical_processors && hour => original,
@@ -509,27 +502,17 @@ fn chart_body(
             // details under the pointer: over the program's share too
             let over = pointed(device, span, s, look);
             let mut chart = original;
-            let mut taller = false;
             // memory by program
             if active(Flag::MemoryByProgram) {
                 chart = programs::body(chart, over, span, listed, s, look);
-                taller = true;
             } else {
                 chart = under(chart, over);
             }
             // memory composition
             if active(Flag::MemoryComposition) {
                 chart = composition::under(chart, hour || height.is_some(), s, look);
-                taller = true;
             }
-            if height.is_some() {
-                return chart;
-            }
-            if hour || !taller {
-                memory_height.set(0.0);
-                return chart;
-            }
-            measured(chart, memory_height.clone())
+            chart
         }
         _ => under(original, pointed(device, span, s, look)),
     }
@@ -564,12 +547,6 @@ pub fn replaces(device: Device, histories: &Histories) -> bool {
 /// The Now strip's tiles: `original` as they came, or with an option's own in place of some.
 pub fn tiles(original: Vec<AnyElement>, s: &StripState, look: &Look, cx: &mut Context<TaskManager>) -> Vec<AnyElement> {
     if gpu::split(s.histories) { gpu::tiles(original, s, look, cx) } else { original }
-}
-
-/// `body` as it is, its height told to `height` in every frame.
-fn measured(body: AnyElement, height: Rc<Cell<f32>>) -> AnyElement {
-    let probe = canvas(move |bounds, _, _| height.set(f32::from(bounds.size.height)), |_, _, _, _| {});
-    div().relative().child(body).child(div().absolute().inset_0().child(probe.size_full())).into_any_element()
 }
 
 #[cfg(test)]

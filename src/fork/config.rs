@@ -18,62 +18,56 @@ pub enum Flag {
     UpdatePrereleases,
     // Performance (phase 3): the parent switch and its children
     PerfAdvanced,
+    TaskManagerLayout,
+    HoverCards,
+    Navigator,
+    TopPrograms,
+    KernelTime,
+    MemoryComposition,
+    MemoryByProgram,
+    ReadWriteSplit,
     GpuSplit,
     GpuEngines,
-    CpuCores,
-    KernelTime,
-    MemoryByProgram,
-    MemoryComposition,
-    ReadWriteSplit,
-    TimeWindow,
-    Navigator,
-    HoverCards,
-    TopPrograms,
     Thresholds,
-    TaskManagerLayout,
     // Sensors (phase 5)
     SensorsPawnio,
     SensorsNvapi,
 }
 
 impl Flag {
-    pub const ALL: [Flag; 19] = [
+    pub const ALL: [Flag; 17] = [
         Flag::KeepRecording,
         Flag::UpdateCheck,
         Flag::UpdatePrereleases,
         Flag::PerfAdvanced,
+        Flag::TaskManagerLayout,
+        Flag::HoverCards,
+        Flag::Navigator,
+        Flag::TopPrograms,
+        Flag::KernelTime,
+        Flag::MemoryComposition,
+        Flag::MemoryByProgram,
+        Flag::ReadWriteSplit,
         Flag::GpuSplit,
         Flag::GpuEngines,
-        Flag::CpuCores,
-        Flag::KernelTime,
-        Flag::MemoryByProgram,
-        Flag::MemoryComposition,
-        Flag::ReadWriteSplit,
-        Flag::TimeWindow,
-        Flag::Navigator,
-        Flag::HoverCards,
-        Flag::TopPrograms,
         Flag::Thresholds,
-        Flag::TaskManagerLayout,
         Flag::SensorsPawnio,
         Flag::SensorsNvapi,
     ];
 
     /// The children of "Advanced performance": they act only while it is on.
-    pub const PERF_CHILDREN: [Flag; 13] = [
+    pub const PERF_CHILDREN: [Flag; 11] = [
+        Flag::TaskManagerLayout,
+        Flag::HoverCards,
+        Flag::Navigator,
+        Flag::TopPrograms,
+        Flag::KernelTime,
+        Flag::MemoryComposition,
+        Flag::MemoryByProgram,
+        Flag::ReadWriteSplit,
         Flag::GpuSplit,
         Flag::GpuEngines,
-        Flag::CpuCores,
-        Flag::KernelTime,
-        Flag::MemoryByProgram,
-        Flag::MemoryComposition,
-        Flag::ReadWriteSplit,
-        Flag::TimeWindow,
-        Flag::Navigator,
-        Flag::HoverCards,
-        Flag::TopPrograms,
         Flag::Thresholds,
-        Flag::TaskManagerLayout,
     ];
 
     /// The table of `fork.toml` it is written in.
@@ -95,12 +89,10 @@ impl Flag {
             Flag::PerfAdvanced => "advanced",
             Flag::GpuSplit => "gpu_split",
             Flag::GpuEngines => "gpu_engines",
-            Flag::CpuCores => "cpu_cores",
             Flag::KernelTime => "kernel_time",
             Flag::MemoryByProgram => "memory_by_program",
             Flag::MemoryComposition => "memory_composition",
             Flag::ReadWriteSplit => "read_write_split",
-            Flag::TimeWindow => "time_window",
             Flag::Navigator => "navigator",
             Flag::HoverCards => "hover_cards",
             Flag::TopPrograms => "top_programs",
@@ -346,10 +338,10 @@ mod tests {
 
     #[test]
     fn a_wrong_value_costs_only_that_switch() {
-        let c = ForkConfig::parse("[performance]\nadvanced = true\ngpu_split = \"yes\"\ncpu_cores = false\n");
+        let c = ForkConfig::parse("[performance]\nadvanced = true\ngpu_split = \"yes\"\nhover_cards = false\n");
         assert!(c.get(Flag::PerfAdvanced));
         assert_eq!(c.get(Flag::GpuSplit), Flag::GpuSplit.default_on());
-        assert!(!c.get(Flag::CpuCores));
+        assert!(!c.get(Flag::HoverCards));
         assert!(!c.get(Flag::UpdateCheck));
     }
 

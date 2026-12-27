@@ -25,6 +25,9 @@ pub fn icon(path: &'static str, size: f32, color: Hsla) -> Icon {
 /// The icon of something that is still going on: a ring that turns, for as long as it is drawn.
 pub const WAITING: &str = "icons/loader-circle.svg";
 
+/// The icon of something that failed: a cross on a full red disc, told from the others by its shape too.
+pub const FAILED: &str = "icons/circle-x.svg";
+
 /// The icon of a state: `WAITING` turns, but with animations off; every other stands still.
 pub fn state_icon(path: &'static str, size: f32, color: Hsla, motion: bool) -> AnyElement {
     let icon = icon(path, size, color);
@@ -33,6 +36,18 @@ pub fn state_icon(path: &'static str, size: f32, color: Hsla, motion: bool) -> A
         return div().flex_shrink_0().child(turning).into_any_element();
     }
     icon.flex_shrink_0().into_any_element()
+}
+
+/// `FAILED` as it is drawn: the disc full, the cross in the colour of words on it.
+fn failed_icon(p: &Palette, size: f32) -> AnyElement {
+    h_flex()
+        .size(px(size))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_full()
+        .bg(p.danger)
+        .child(icon("icons/x.svg", size * 0.7, p.accent_text))
+        .into_any_element()
 }
 
 /// A Windows 11 switch with its state word ("On"/"Off") on the left. Tab reaches it, a click flips it.
@@ -81,7 +96,7 @@ fn beside(control: AnyElement) -> Div {
     h_flex().flex_shrink_0().max_w_full().ml_auto().child(control)
 }
 
-fn words(p: &Palette, title: SharedString, marker: Option<&'static str>, desc: Option<SharedString>) -> Div {
+fn words(p: &Palette, title: impl IntoElement, marker: Option<&'static str>, desc: Option<SharedString>) -> Div {
     v_flex()
         .flex_1()
         .min_w_0()
@@ -108,7 +123,7 @@ pub fn card_body(
     row(p, state_icon(icon_path, 18., p.text, false), title, marker, desc, control)
 }
 
-/// A card's row for something that may be going on (`state_icon`).
+/// A card's row for something that may be going on (`state_icon`), or that went wrong (`FAILED`: its title is red too).
 pub fn state_body(
     p: &Palette,
     icon_path: &'static str,
@@ -117,13 +132,17 @@ pub fn state_body(
     desc: SharedString,
     control: AnyElement,
 ) -> Div {
+    if icon_path == FAILED {
+        let title = div().text_color(p.danger).font_weight(FontWeight::SEMIBOLD).child(title);
+        return row(p, failed_icon(p, 18.), title, None, Some(desc), Some(control));
+    }
     row(p, state_icon(icon_path, 18., p.text, motion), title, None, Some(desc), Some(control))
 }
 
 fn row(
     p: &Palette,
     icon: AnyElement,
-    title: SharedString,
+    title: impl IntoElement,
     marker: Option<&'static str>,
     desc: Option<SharedString>,
     control: Option<AnyElement>,
@@ -168,7 +187,7 @@ pub fn card(
 }
 
 /// A card that opens to show its children: the whole header opens and closes it, as Windows 11's own Settings do; the
-/// control in the header keeps its press to itself.
+/// control in the header keeps its press to itself. What the caller adds after it is seen open or closed.
 #[allow(clippy::too_many_arguments)]
 pub fn expander(
     id: &'static str,
@@ -176,12 +195,12 @@ pub fn expander(
     icon_path: &'static str,
     title: &'static str,
     marker: Option<&'static str>,
-    desc: Option<&'static str>,
+    desc: Option<impl Into<SharedString>>,
     control: AnyElement,
     open: bool,
     toggle_open: impl Fn(&mut Window, &mut App) + 'static,
     children: Vec<AnyElement>,
-) -> AnyElement {
+) -> Div {
     let chevron = div()
         .size(px(28.))
         .flex()
@@ -201,7 +220,6 @@ pub fn expander(
     shell(p)
         .child(head)
         .when(open, |d| d.child(div().h(px(1.)).bg(p.divider)).child(v_flex().py_1().children(children)))
-        .into_any_element()
 }
 
 /// A child row inside an expander: no icon, indented under the parent's words. `dimmed` while the parent is off.

@@ -287,13 +287,9 @@ impl View {
 }
 
 impl Programs {
-    /// Off, nothing is kept.
-    pub fn push(&mut self, on: bool, snap: &Snapshot) {
-        if on {
-            self.history.push(snap);
-        } else if !self.history.seconds.is_empty() {
-            *self = Self::default();
-        }
+    /// Every second, with the option off too: turned on, the chart has the hour before it.
+    pub fn push(&mut self, snap: &Snapshot) {
+        self.history.push(snap);
     }
 
     /// The program marked in the chart, and its memory `back` seconds before the newest, bytes.

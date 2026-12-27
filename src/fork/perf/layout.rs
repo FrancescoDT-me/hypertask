@@ -3,7 +3,7 @@
 //! original's grid.
 //!
 //! The page's "open panel" of the original means "longer than the minute" here: nothing open is the minute. How much
-//! longer is the layout's own: the hour, or with "Time window" also 5 or 30 minutes, kept from one device to the next.
+//! longer is the layout's own: the hour, or 5 or 30 minutes, kept from one device to the next.
 //! Opening a device from the Now strip chooses it.
 //!
 //! The machine's power is the last row; its parts are in `power.rs`.
@@ -47,7 +47,7 @@ pub struct Layout {
 
 impl Layout {
     pub fn long_span(&self) -> usize {
-        self.long.get().filter(|_| active(Flag::TimeWindow) && active(Flag::TaskManagerLayout)).unwrap_or(RETAINED)
+        self.long.get().filter(|_| active(Flag::TaskManagerLayout)).unwrap_or(RETAINED)
     }
 
     /// The graphics card that is the chosen device.
@@ -276,12 +276,12 @@ fn detail(item: &Item, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>
             .when(!on, |el| el.cursor_pointer().hover(|el| el.bg(pal.hover)))
             .child(label)
     };
-    let mut spans = vec![(text::fork_one_minute(), POINTS)];
-    // time window
-    if active(Flag::TimeWindow) {
-        spans.extend([(text::fork_five_minutes(), 5 * 60), (text::fork_thirty_minutes(), 30 * 60)]);
-    }
-    spans.push((text::fork_one_hour(), RETAINED));
+    let spans = [
+        (text::fork_one_minute(), POINTS),
+        (text::fork_five_minutes(), 5 * 60),
+        (text::fork_thirty_minutes(), 30 * 60),
+        (text::fork_one_hour(), RETAINED),
+    ];
     let buttons = spans.into_iter().map(|(label, seconds)| {
         let long = layout.long.clone();
         let on = seconds == span;

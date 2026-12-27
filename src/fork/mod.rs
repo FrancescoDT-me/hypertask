@@ -32,6 +32,12 @@ pub fn fork_version() -> String {
     format!("{}-fork.{FORK_REVISION}", base_version())
 }
 
+/// Whether .github/workflows/fork-release.yml built this copy. One built on a PC has the number of the last release, but
+/// maybe other code: its version says so.
+pub fn released() -> bool {
+    option_env!("HYPERTASK_FORK_RELEASE").is_some()
+}
+
 /// Opens a web page in the default browser, on a thread of its own: the shell may take a moment.
 pub fn open_url(url: &'static str) {
     open_url_owned(url.to_string());

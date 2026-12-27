@@ -36,6 +36,8 @@ jobs:
           key: fork-release
 
       - name: Build
+        env:
+          HYPERTASK_FORK_RELEASE: "1" # read by src/fork/mod.rs: not a copy built on a PC
         run: cargo build --release --locked
 
       - name: Zip and publish

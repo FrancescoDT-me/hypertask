@@ -797,6 +797,7 @@ impl TaskManager {
             self.page_in.set_target(1., self.ui_clock.now(), self.motion(cx));
         }
         self.page = page;
+        if page == Page::Settings { self.fork_settings.update(cx, |s, _| s.opened()) } // fork: at its Updates while one waits
         self.refresh_core_charts();
         self.services.update(cx, |s, cx| s.set_shown(page == Page::Services, cx));
         self.startup.update(cx, |s, cx| s.set_shown(page == Page::Startup, cx));

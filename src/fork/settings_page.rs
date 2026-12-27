@@ -1,9 +1,8 @@
-//! The fork's Settings page, last in the rail: one scrolling page of cards in sections (Updates, Performance, Sensors,
-//! About), in rustyfiles' Settings style (`super::ui`). Each switch is written to `fork.toml` (`super::config`) on a
+//! The fork's Settings page, last in the rail: one scrolling page of cards in sections (General, Performance, Sensors,
+//! Updates, About), in rustyfiles' Settings style (`super::ui`). Each switch is written to `fork.toml` (`super::config`) on a
 //! thread of its own; the page never waits on the file.
 
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::config::{self, Flag, ForkConfig, Limits};
@@ -23,8 +22,6 @@ const BUILT: &[Flag] = &[
     Flag::UpdateCheck,
     Flag::UpdatePrereleases,
     Flag::PerfAdvanced,
-    // one chart per processor
-    Flag::CpuCores,
     // memory by program
     Flag::MemoryByProgram,
     // memory composition
@@ -33,8 +30,6 @@ const BUILT: &[Flag] = &[
     Flag::GpuSplit,
     // heaviest programs
     Flag::TopPrograms,
-    // time window
-    Flag::TimeWindow,
     // zoom and navigation
     Flag::Navigator,
     // separate reads and writes
@@ -61,6 +56,9 @@ const FOLLOW: std::time::Duration = std::time::Duration::from_secs(20);
 /// Right after "Compatibility test", how long an older run of the same tag may still be the newest GitHub lists.
 const START_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// Which of the page's two columns starts at Updates (`SettingsView::opened`).
+const UPDATES: usize = 1;
+
 pub struct SettingsView {
     config: ForkConfig,
     palette: Palette,
@@ -68,6 +66,9 @@ pub struct SettingsView {
     pub motion: bool,
     /// The "Advanced performance" card is open, showing its children.
     perf_open: bool,
+    /// The original's card is open, showing the start of its changelog.
+    notes_open: bool,
+    scroll: ScrollHandle,
     /// A write is on its way, and another change came while it was.
     saving: bool,
     dirty: bool,
@@ -101,8 +102,17 @@ impl SettingsView {
             }
         })
         .detach();
-        Self { config: config::current(), palette: Palette::dark(None), motion: false, perf_open: false, saving: false, dirty: false,
+        Self { config: config::current(), palette: Palette::dark(None), motion: false, perf_open: false, notes_open: false, scroll: ScrollHandle::new(), saving: false, dirty: false,
             promote: (String::new(), Promote::Unknown), promote_asked: false, release: None, install: Install::Idle }
+    }
+
+    /// The page was just chosen: it opens at Updates while a new release waits, as the rail's arrow says; else at the top.
+    pub fn opened(&mut self) {
+        if matches!(update::status(), Status::Available(_)) {
+            self.scroll.scroll_to_top_of_item(UPDATES);
+        } else {
+            self.scroll.set_offset(point(px(0.), px(0.)));
+        }
     }
 
     /// Looks for a new release of the original now, on a thread of its own; the page shows "Checking" meanwhile.
@@ -247,9 +257,9 @@ impl SettingsView {
             Promote::NotDone => ("icons/git-fork.svg", text::fork_promote_offer(tag)),
             Promote::Working => (ui::WAITING, text::fork_promote_working(tag)),
             Promote::Building { .. } => (ui::WAITING, text::fork_promote_building().to_string()),
-            Promote::BuildFailed { .. } => ("icons/badge-alert.svg", text::fork_promote_build_failed().to_string()),
+            Promote::BuildFailed { .. } => (ui::FAILED, text::fork_promote_build_failed().to_string()),
             Promote::Released => ("icons/circle-check.svg", text::fork_promote_released(tag)),
-            Promote::Error(e) => ("icons/badge-alert.svg", text::fork_promote_failed(e)),
+            Promote::Error(e) => (ui::FAILED, text::fork_promote_failed(e)),
         };
         let mut buttons = Vec::new();
         if matches!(state, Promote::NotDone | Promote::Error(_)) {
@@ -278,7 +288,8 @@ impl SettingsView {
                 super::open_url_owned(url.clone())
             }));
         }
-        Some(status_row(&p, icon, self.motion, line, buttons))
+        let title = if icon == ui::FAILED { text::fork_promote_failed_title() } else { text::fork_promote_title() };
+        Some(state_row(&p, icon, self.motion, title, line, buttons))
     }
 
     /// The fork's own release, when there is one to install.
@@ -288,7 +299,7 @@ impl SettingsView {
         let (icon, line) = match &self.install {
             Install::Idle => ("icons/circle-arrow-up.svg", text::fork_install_offer(&version)),
             Install::Working => (ui::WAITING, text::fork_installing(&version)),
-            Install::Failed(e) => ("icons/badge-alert.svg", text::fork_install_failed(&version, e)),
+            Install::Failed(e) => (ui::FAILED, text::fork_install_failed(&version, e)),
         };
         let view = cx.entity().downgrade();
         let button = ui::button("fork-install", &p, text::fork_install(), true, self.install != Install::Working, move |_, cx| {
@@ -401,30 +412,43 @@ impl SettingsView {
         .detach();
     }
 
-    /// The compatibility test's line under a new release, with "Open on GitHub" when there is a run to see.
-    fn compat_row(&self, tag: &str) -> Option<AnyElement> {
+    /// The compatibility test's row under a new release: its button, and "Open on GitHub" when there is a run to see.
+    fn compat_row(&self, tag: &str, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let state = compat::status(tag);
         let (icon, line) = match &state {
-            Compat::Unknown | Compat::NotRun => return None,
+            Compat::Unknown | Compat::NotRun => ("icons/list-checks.svg", text::fork_compat_offer(tag)),
             Compat::NoGh => ("icons/badge-info.svg", text::fork_compat_no_gh().to_string()),
             Compat::Starting => (ui::WAITING, text::fork_compat_starting().to_string()),
             Compat::Running { .. } => (ui::WAITING, text::fork_compat_running().to_string()),
             Compat::Passed { .. } => ("icons/circle-check.svg", text::fork_compat_passed().to_string()),
-            Compat::Conflict { files, .. } => ("icons/badge-alert.svg", text::fork_compat_conflict(tag, files)),
-            Compat::Failed { step, line, .. } if line.is_empty() => ("icons/badge-alert.svg", text::fork_compat_failed_step(step)),
-            Compat::Failed { step, line, .. } => ("icons/badge-alert.svg", text::fork_compat_failed(step, line)),
+            Compat::Conflict { files, .. } => (ui::FAILED, text::fork_compat_conflict(tag, files)),
+            Compat::Failed { step, line, .. } if line.is_empty() => (ui::FAILED, text::fork_compat_failed_step(step)),
+            Compat::Failed { step, line, .. } => (ui::FAILED, text::fork_compat_failed(step, line)),
+            // not an answer about compatibility: no red
             Compat::Error(e) => ("icons/badge-alert.svg", text::fork_compat_error(e)),
         };
-        let open = state.url().map(|url| {
-            let url = url.to_string();
-            ui::button("fork-compat-open", &p, text::fork_open_run(), false, true, move |_, _| super::open_url_owned(url.clone()))
-        });
-        Some(status_row(&p, icon, self.motion, line, open.into_iter().collect()))
+        let mut buttons = Vec::new();
+        if let Some(url) = state.url().map(str::to_string) {
+            buttons.push(ui::button("fork-compat-open", &p, text::fork_open_run(), false, true, move |_, _| {
+                super::open_url_owned(url.clone())
+            }));
+        }
+        // once it passed, the next step is the fork's move: its button is the lit one
+        let done = matches!(state, Compat::Passed { .. } | Compat::Conflict { .. } | Compat::Failed { .. });
+        let label = if done { text::fork_compat_again() } else { text::fork_compat_start() };
+        let (view, tested) = (cx.entity().downgrade(), tag.to_string());
+        buttons.push(ui::button("fork-compat-test", &p, label, !done, !state.pending(), move |_, cx| {
+            let tag = tested.clone();
+            let _ = view.update(cx, |v, cx| v.run_compat(tag, cx));
+        }));
+        let title = if icon == ui::FAILED { text::fork_not_compatible() } else { text::fork_compat_test() };
+        state_row(&p, icon, self.motion, title, line, buttons)
     }
 
-    /// What the last check of the original's releases found, with "Check now" or the release's buttons, and the start
-    /// of its changelog when there is one to offer.
+    /// What the last check of the original's releases found, with "Check now" or the release's buttons; the header
+    /// opens to the start of the changelog. The compatibility test and the fork's move are the card's last rows, there
+    /// with the changelog closed too: a failure is never folded away.
     fn update_status(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let status = update::status();
@@ -450,37 +474,37 @@ impl SettingsView {
                 let notes_button = ui::button("fork-update-notes", &p, text::fork_release_notes(), false, true, move |_, _| {
                     super::open_url_owned(url.clone())
                 });
-                let tag = release.tag.clone();
-                let view = cx.entity().downgrade();
-                let test_button =
-                    ui::button("fork-compat-test", &p, text::fork_compat_test(), true, !compat::status(&tag).pending(), move |_, cx| {
-                        let tag = tag.clone();
-                        let _ = view.update(cx, |v, cx| v.run_compat(tag, cx));
-                    });
-                compat_row = self.compat_row(&release.tag);
+                compat_row = Some(self.compat_row(&release.tag, cx));
                 promote_row = self.promote_row(&release.tag, cx);
                 let preview = update::notes_preview(&release.notes, 12);
-                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![test_button, notes_button, check])
+                ("icons/circle-arrow-up.svg", line, (!preview.is_empty()).then_some(preview), vec![notes_button, check])
             }
         };
         let control = h_flex().gap_2().items_center().children(controls).into_any_element();
-        ui::shell(&p)
-            .child(ui::state_body(&p, icon, self.motion, text::fork_original_title().into(), line.into(), control))
-            .when_some(compat_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
-            .when_some(promote_row, |c, row| c.child(div().h(px(1.)).bg(p.divider)).child(row))
-            .when_some(notes, |c, notes| {
-                c.child(div().h(px(1.)).bg(p.divider)).child(
-                    div()
-                        .pl(px(56.))
-                        .pr_4()
-                        .py_3()
-                        .text_xs()
-                        .text_color(p.text_secondary)
-                        .whitespace_normal()
-                        .children(notes.lines().map(|l| div().min_h(px(8.)).child(l.to_string())).collect::<Vec<_>>()),
-                )
-            })
-            .into_any_element()
+        let card = match notes {
+            Some(notes) => {
+                let view = cx.entity().downgrade();
+                let notes = div()
+                    .pl(px(56.))
+                    .pr_4()
+                    .py_2()
+                    .text_xs()
+                    .text_color(p.text_secondary)
+                    .whitespace_normal()
+                    .children(notes.lines().map(|l| div().min_h(px(8.)).child(l.to_string())).collect::<Vec<_>>());
+                let turn = move |_: &mut Window, cx: &mut App| {
+                    let _ = view.update(cx, |v, cx| {
+                        v.notes_open = !v.notes_open;
+                        cx.notify();
+                    });
+                };
+                let title = text::fork_original_title();
+                ui::expander("fork-original", &p, icon, title, None, Some(line), control, self.notes_open, turn, vec![notes.into_any_element()])
+            }
+            None => ui::shell(&p)
+                .child(ui::state_body(&p, icon, self.motion, text::fork_original_title().into(), line.into(), control)),
+        };
+        card.children(compat_row).children(promote_row).into_any_element()
     }
 
     /// One writer at a time, writing the newest switches: quick clicks end with the file as the page shows it.
@@ -567,17 +591,12 @@ impl SettingsView {
     }
 }
 
-/// A line inside a card: an icon, a text, buttons at the right.
-fn status_row(p: &Palette, icon: &'static str, motion: bool, line: String, buttons: Vec<AnyElement>) -> AnyElement {
-    h_flex()
-        .pl(px(22.))
-        .pr_4()
-        .py_2()
-        .gap_4()
-        .items_center()
-        .child(ui::state_icon(icon, 16., p.text_secondary, motion))
-        .child(div().flex_1().min_w_0().whitespace_normal().text_sm().child(line))
-        .child(h_flex().gap_2().flex_shrink_0().children(buttons))
+/// A card's further row for where something stands: its icon, title and line, and its buttons at the right.
+fn state_row(p: &Palette, icon: &'static str, motion: bool, title: &'static str, line: String, buttons: Vec<AnyElement>) -> AnyElement {
+    let control = h_flex().gap_2().flex_shrink_0().children(buttons).into_any_element();
+    v_flex()
+        .child(div().h(px(1.)).bg(p.divider))
+        .child(ui::state_body(p, icon, motion, title.into(), line.into(), control))
         .into_any_element()
 }
 
@@ -606,12 +625,10 @@ fn words(flag: Flag) -> (&'static str, &'static str) {
         Flag::PerfAdvanced => (text::fork_perf_advanced(), text::fork_perf_advanced_desc()),
         Flag::GpuSplit => (text::fork_gpu_split(), text::fork_gpu_split_desc()),
         Flag::GpuEngines => (text::fork_gpu_engines(), text::fork_gpu_engines_desc()),
-        Flag::CpuCores => (text::fork_cpu_cores(), text::fork_cpu_cores_desc()),
         Flag::KernelTime => (text::fork_kernel_time(), text::fork_kernel_time_desc()),
         Flag::MemoryByProgram => (text::fork_memory_by_program(), text::fork_memory_by_program_desc()),
         Flag::MemoryComposition => (text::fork_memory_composition(), text::fork_memory_composition_desc()),
         Flag::ReadWriteSplit => (text::fork_read_write_split(), text::fork_read_write_split_desc()),
-        Flag::TimeWindow => (text::fork_time_window(), text::fork_time_window_desc()),
         Flag::Navigator => (text::fork_navigator(), text::fork_navigator_desc()),
         Flag::HoverCards => (text::fork_hover_cards(), text::fork_hover_cards_desc()),
         Flag::TopPrograms => (text::fork_top_programs(), text::fork_top_programs_desc()),
@@ -629,12 +646,7 @@ impl Render for SettingsView {
             div().text_xl().font_weight(FontWeight::SEMIBOLD).child(text::fork_settings()).into_any_element(),
             ui::section(&p, text::fork_general()),
             self.card(Flag::KeepRecording, cx),
-            ui::section(&p, text::fork_updates()),
         ];
-        rows.push(self.card(Flag::UpdateCheck, cx));
-        rows.push(self.card(Flag::UpdatePrereleases, cx));
-        rows.push(self.update_status(cx));
-        rows.extend(self.release_card(cx));
 
         rows.push(ui::section(&p, text::tab_performance()));
         let parent_on = self.config.get(Flag::PerfAdvanced);
@@ -668,7 +680,7 @@ impl Render for SettingsView {
                 });
             },
             children,
-        ));
+        ).into_any_element());
 
         rows.push(ui::section(&p, text::tab_sensors()));
         rows.push(self.card(Flag::SensorsPawnio, cx));
@@ -677,13 +689,22 @@ impl Render for SettingsView {
         }));
         rows.push(self.card(Flag::SensorsNvapi, cx));
 
+        // from here on the second column (`UPDATES`)
+        let above = std::mem::replace(&mut rows, vec![ui::section(&p, text::fork_updates())]);
+        rows.push(self.card(Flag::UpdateCheck, cx));
+        rows.push(self.card(Flag::UpdatePrereleases, cx));
+        rows.push(self.update_status(cx));
+        rows.extend(self.release_card(cx));
+
         rows.push(ui::section(&p, text::fork_about()));
+        let base = super::base_version();
+        let based_on = if super::released() { text::fork_based_on(base) } else { text::fork_built_here(base) };
         rows.push(ui::info_row(
             &p,
             "icons/tag.svg",
             text::fork_version_title(),
             super::fork_version().into(),
-            Some(text::fork_based_on(super::base_version()).into()),
+            Some(based_on.into()),
         ));
         rows.push(ui::link_row(
             &p,
@@ -714,9 +735,10 @@ impl Render for SettingsView {
             .id("fork-settings")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .px_6()
             .py_5()
             // in the middle of a wide window: wider still, a switch is too far from its words
-            .child(v_flex().w_full().max_w(px(1100.)).mx_auto().gap_1().children(rows))
+            .children([above, rows].map(|rows| v_flex().w_full().max_w(px(1100.)).mx_auto().gap_1().children(rows)))
     }
 }

@@ -108,18 +108,6 @@
   "en": "3D, Copy, Video Decode and Video Encode charts in the GPU panel"
  },
  {
-  "id": "f4eb1d94",
-  "key": "One chart per processor",
-  "tr": "One chart per processor",
-  "en": "One chart per processor"
- },
- {
-  "id": "9637d854",
-  "key": "Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer",
-  "tr": "Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer",
-  "en": "Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer"
- },
- {
   "id": "4160f8d9",
   "key": "Processor {n}: {load}",
   "tr": "Processor {n}: {load}",
@@ -202,18 +190,6 @@
   "key": "Disk reads and writes, and network sent and received, as two lines",
   "tr": "Disk reads and writes, and network sent and received, as two lines",
   "en": "Disk reads and writes, and network sent and received, as two lines"
- },
- {
-  "id": "77ba3cb0",
-  "key": "Time window",
-  "tr": "Time window",
-  "en": "Time window"
- },
- {
-  "id": "b34bac65",
-  "key": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h",
-  "tr": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h",
-  "en": "In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h"
  },
  {
   "id": "b500db11",
@@ -712,6 +688,48 @@
   "key": "Install and restart",
   "tr": "Install and restart",
   "en": "Install and restart"
+ },
+ {
+  "id": "e4c23b90",
+  "key": "Not compatible",
+  "tr": "Not compatible",
+  "en": "Not compatible"
+ },
+ {
+  "id": "dca7efb2",
+  "key": "Fork update",
+  "tr": "Fork update",
+  "en": "Fork update"
+ },
+ {
+  "id": "7464e897",
+  "key": "Fork update failed",
+  "tr": "Fork update failed",
+  "en": "Fork update failed"
+ },
+ {
+  "id": "605a5c7e",
+  "key": "Tests this fork's changes with {version} on GitHub, in about 20 minutes",
+  "tr": "Tests this fork's changes with {version} on GitHub, in about 20 minutes",
+  "en": "Tests this fork's changes with {version} on GitHub, in about 20 minutes"
+ },
+ {
+  "id": "34ce3628",
+  "key": "Start the test",
+  "tr": "Start the test",
+  "en": "Start the test"
+ },
+ {
+  "id": "2717a0fd",
+  "key": "Test again",
+  "tr": "Test again",
+  "en": "Test again"
+ },
+ {
+  "id": "97165b8b",
+  "key": "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number",
+  "tr": "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number",
+  "en": "Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number"
  },
  {
   "id": "8f517045",

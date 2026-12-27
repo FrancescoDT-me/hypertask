@@ -1,5 +1,5 @@
-//! "One chart per processor": the CPU chart as a grid with one small chart per logical processor, as Task Manager's
-//! "Logical processors" view.
+//! The CPU chart of the Task Manager layout as a grid with one small chart per logical processor, as Task Manager's
+//! "Logical processors" view. The original's page has its own grid.
 
 use std::sync::Arc;
 

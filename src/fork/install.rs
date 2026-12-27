@@ -70,7 +70,8 @@ fn newest(list: &[ApiRelease]) -> Option<ForkRelease> {
         .max_by(|a, b| a.tag.order().cmp(&b.tag.order()))
 }
 
-/// Worth offering: newer than the running build, or the same one not running from its installed place yet.
+/// Worth offering: newer than the running build, or the same one while no HyperTask is installed. `installed`: there is
+/// one, whether or not it is the copy that runs; a build with the release's own number is not an older one.
 fn offered(release: &ForkRelease, base: &Version, revision: u32, installed: bool) -> bool {
     match release.tag.order().cmp(&(base, revision)) {
         std::cmp::Ordering::Greater => true,
@@ -87,12 +88,8 @@ pub fn check() -> Result<Option<ForkRelease>, String> {
     ])?;
     let list: Vec<ApiRelease> = serde_json::from_slice(&body).map_err(|e| format!("GitHub's reply: {e}"))?;
     let base = Version::parse(super::base_version()).ok_or("this build's version")?;
-    let installed = std::env::current_exe().ok().zip(target_dir()).is_some_and(|(exe, dir)| is_in(&exe, &dir));
+    let installed = target_dir().is_some_and(|dir| dir.join(EXE).is_file());
     Ok(newest(&list).filter(|r| offered(r, &base, super::FORK_REVISION, installed)))
-}
-
-fn is_in(exe: &Path, dir: &Path) -> bool {
-    exe.parent().is_some_and(|p| p.as_os_str().eq_ignore_ascii_case(dir.as_os_str()))
 }
 
 /// `C:\Program Files\HyperTask`, from Windows and not from an environment variable, which the user's programs can set.

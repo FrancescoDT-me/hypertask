@@ -64,12 +64,6 @@ pub fn fork_gpu_engines() -> &'static str {
 pub fn fork_gpu_engines_desc() -> &'static str {
     t!("3D, Copy, Video Decode and Video Encode charts in the GPU panel")
 }
-pub fn fork_cpu_cores() -> &'static str {
-    t!("One chart per processor")
-}
-pub fn fork_cpu_cores_desc() -> &'static str {
-    t!("Logical processors on the CPU chart covers the whole hour, on the closed panel too, with kernel time and details under the pointer")
-}
 pub fn fork_core_load(n: usize, load: &str) -> String {
     fill(t!("Processor {n}: {load}"), &[("n", &n.to_string()), ("load", load)])
 }
@@ -111,12 +105,6 @@ pub fn fork_read_write_split() -> &'static str {
 }
 pub fn fork_read_write_split_desc() -> &'static str {
     t!("Disk reads and writes, and network sent and received, as two lines")
-}
-pub fn fork_time_window() -> &'static str {
-    t!("Time window")
-}
-pub fn fork_time_window_desc() -> &'static str {
-    t!("In the Task Manager layout, buttons for 5 min and 30 min beside 1 min and 1 h")
 }
 pub fn fork_hover_cards() -> &'static str {
     t!("Details under the pointer")
@@ -327,6 +315,27 @@ pub fn fork_open_run() -> &'static str {
 }
 pub fn fork_this_title() -> &'static str {
     t!("This fork")
+}
+pub fn fork_compat_offer(version: &str) -> String {
+    fill(t!("Tests this fork's changes with {version} on GitHub, in about 20 minutes"), &[("version", version)])
+}
+pub fn fork_compat_start() -> &'static str {
+    t!("Start the test")
+}
+pub fn fork_compat_again() -> &'static str {
+    t!("Test again")
+}
+pub fn fork_built_here(version: &str) -> String {
+    fill(t!("Based on HyperTask {version}. Built on this PC: it can differ from the release with the same number"), &[("version", version)])
+}
+pub fn fork_not_compatible() -> &'static str {
+    t!("Not compatible")
+}
+pub fn fork_promote_title() -> &'static str {
+    t!("Fork update")
+}
+pub fn fork_promote_failed_title() -> &'static str {
+    t!("Fork update failed")
 }
 pub fn fork_promote_offer(version: &str) -> String {
     fill(t!("This fork can move to {version}"), &[("version", version)])
