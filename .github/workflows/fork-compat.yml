@@ -3,10 +3,11 @@ name: Fork compatibility
 # The fork's own workflow (FrancescoDT-me/hypertask), not the original's. Started by the fork's Settings page
 # ("Compatibility test", through `gh workflow run`) or by hand from the Actions tab, with a tag of the original.
 #
-# It replays this fork's commits (those of `custom` that the original does not have) on that tag, then runs clippy,
-# the tests and a release build. Nothing is pushed: the Actions token may not write commits that touch
-# .github/workflows (this file is one), and the replay is easy to redo by hand. Each failure leaves an annotation
-# titled "FORK-COMPAT ..." with the conflicting files or the first error line: the Settings page shows it.
+# It merges that tag into `custom`, then runs clippy, the tests and a release build. Conflicts that are only two
+# additions in the same place are settled by .github/fork-merge.py. Nothing is pushed: the Actions token may not write
+# commits that touch .github/workflows (this file is one). The merge that passed is kept as the artifact "merge", a git
+# bundle: "Update the fork" pushes that very commit from the PC. Each failure leaves an annotation titled
+# "FORK-COMPAT ..." with the conflicting files or the first error line: the Settings page shows it.
 run-name: Compatibility with ${{ inputs.tag }}
 
 on:
@@ -39,27 +40,33 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: custom
           fetch-depth: 0
 
-      - name: Replay the fork's commits on the tag
-        id: rebase
+      - name: Merge the tag into the fork
+        id: merge
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config merge.conflictStyle diff3
+          python .github/fork-merge.py --self-test
           git fetch --no-tags "$UPSTREAM" "refs/tags/$TAG:refs/tags/$TAG"
-          base=$(git merge-base HEAD "$TAG")
-          echo "Fork commits on top of $(git rev-parse --short "$base"):"
-          git log --oneline "$base..HEAD"
-          git checkout -B "compat/$TAG"
-          if ! git rebase --onto "$TAG" "$base"; then
-            files=$(git diff --name-only --diff-filter=U | paste -sd ',' - | sed 's/,/, /g')
-            echo "::error title=FORK-COMPAT conflict::$files"
-            git rebase --abort
-            exit 1
+          if git merge-base --is-ancestor "$TAG" HEAD; then
+            echo "custom has $TAG already"
+            exit 0
           fi
+          if ! git merge --no-ff -m "Merge HyperTask $TAG" "$TAG"; then
+            if ! files=$(python .github/fork-merge.py | tr -d '\r'); then
+              echo "::error title=FORK-COMPAT conflict::$(paste -sd ',' - <<< "$files" | sed 's/,/, /g')"
+              exit 1
+            fi
+            git commit --no-edit
+          fi
+          git log -1 --format='%h %s, parents %p'
+          git bundle create "$RUNNER_TEMP/merge.bundle" HEAD ^HEAD^1 ^HEAD^2
+          echo "bundle=$RUNNER_TEMP/merge.bundle" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -100,3 +107,12 @@ jobs:
             echo "::error title=FORK-COMPAT build::$line"
             exit 1
           fi
+
+      # last: only a merge that passed everything can be pushed
+      - name: Keep the merge
+        if: steps.merge.outputs.bundle != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: merge
+          path: ${{ steps.merge.outputs.bundle }}
+          if-no-files-found: error

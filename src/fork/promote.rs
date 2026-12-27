@@ -2,9 +2,10 @@
 //!
 //! Done from this PC with `git` and the GitHub CLI's sign-in, not by a workflow: the Actions token may not push
 //! commits that touch .github/workflows, and the fork has some. In a temporary clone (never the user's own checkout)
-//! the fork's commits are replayed on the original's tag, then one atomic push moves `main` to that tag, `custom` to
-//! the replayed commits, and adds two tags: `fork-<tag>-<revision>`, which starts `.github/workflows/fork-release.yml`
+//! the merge the test made and tested is taken from GitHub (`compat::download_merge`), then one atomic push moves
+//! `main` to the original's tag, `custom` to that merge, and adds two tags: `fork-<tag>-<revision>`, which starts `.github/workflows/fork-release.yml`
 //! (build, zip, SHA-256, release), and `custom-before-<tag>`, the old `custom`, so nothing is lost.
+//! No branch is ever rewritten: both only move forward.
 //!
 //! Every function here waits on the network: run them on a thread of their own (`crate::blocking::run`).
 
@@ -50,7 +51,7 @@ pub enum Promote {
     Unknown,
     /// The fork has no release tag on this version.
     NotDone,
-    /// The clone, the replay and the push are running.
+    /// The clone, the download and the push are running.
     Working,
     /// Pushed: GitHub builds the fork's release.
     Building { url: String },
@@ -120,9 +121,14 @@ pub fn lookup(tag: &str) -> Promote {
 
 /// Moves the fork to `tag` on GitHub. Refused when `custom` changed after the test that passed.
 pub fn promote(tag: &str) -> Result<(), String> {
-    let tested = compat::passed_commit(tag)?;
+    let (run, tested) = compat::passed(tag)?;
     let dir = TempDir::new("hypertask-fork-promote")?;
-    replay_and_push(&format!("{}.git", super::FORK_REPO), super::UPSTREAM_REPO, tag, &tested, &dir.0).map(|_| ())
+    let (work, download) = (dir.0.join("work"), dir.0.join("download"));
+    for d in [&work, &download] {
+        std::fs::create_dir(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    let merge = || compat::download_merge(run, &download);
+    take_and_push(&format!("{}.git", super::FORK_REPO), super::UPSTREAM_REPO, tag, &tested, merge, &work).map(|_| ())
 }
 
 /// A folder of its own under %TEMP%, removed when dropped.
@@ -153,7 +159,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         // the GitHub CLI's sign-in, whatever helper this PC has: the empty one clears the list first
         .args(["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"])
-        // the replay must not touch line endings
+        // nothing here may touch line endings
         .args(["-c", "core.autocrlf=false", "-c", "core.longpaths=true"])
         .args(args)
         .current_dir(dir)
@@ -176,8 +182,16 @@ fn revision_in(source: &str) -> Option<u32> {
     rest.split(';').next()?.trim().parse().ok()
 }
 
-/// The clone, the replay and the push, in the empty folder `dir`; the fork tag it pushed.
-fn replay_and_push(fork: &str, upstream: &str, tag: &str, tested: &str, dir: &Path) -> Result<String, String> {
+/// The clone, the tested merge and the push, in the empty folder `dir`; the fork tag it pushed. `merge` gives the
+/// bundle with the merge; it is not asked for when `custom` has the tag already.
+fn take_and_push(
+    fork: &str,
+    upstream: &str,
+    tag: &str,
+    tested: &str,
+    merge: impl FnOnce() -> Result<PathBuf, String>,
+    dir: &Path,
+) -> Result<String, String> {
     // the tag goes into git's arguments: only a version's characters
     if Version::parse(tag).is_none() || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b)) || tag.starts_with('-') {
         return Err(format!("{tag:?} is not a version tag"));
@@ -193,27 +207,30 @@ fn replay_and_push(fork: &str, upstream: &str, tag: &str, tested: &str, dir: &Pa
     git(dir, &["merge-base", "--is-ancestor", "origin/main", &target])
         .map_err(|_| format!("main is not an ancestor of {tag}"))?;
 
-    // the replayed commits keep their author; the committer is the fork's own, not whoever this PC's git names
-    let (name, email) = (git(dir, &["log", "-1", "--format=%cn"])?, git(dir, &["log", "-1", "--format=%ce"])?);
-    git(dir, &["config", "user.name", &name])?;
-    git(dir, &["config", "user.email", &email])?;
-    let base = git(dir, &["merge-base", "HEAD", &target])?;
-    if base != target {
-        git(dir, &["rebase", "--quiet", "--onto", &target, &base])?;
-    }
-    let new = git(dir, &["rev-parse", "HEAD"])?;
-    let revision = revision_in(&git(dir, &["show", "HEAD:src/fork/mod.rs"])?).ok_or("FORK_REVISION not found in src/fork/mod.rs")?;
+    let new = if git(dir, &["merge-base", "--is-ancestor", &target, &old]).is_ok() {
+        old.clone()
+    } else {
+        let bundle = merge()?;
+        git(dir, &["fetch", "--quiet", "--no-tags", &bundle.to_string_lossy(), "HEAD:refs/fork/merged"])?;
+        let new = git(dir, &["rev-parse", "refs/fork/merged"])?;
+        // one commit, which joins exactly what was tested with exactly this tag
+        if git(dir, &["log", "-1", "--format=%P", &new])? != format!("{old} {target}") {
+            return Err(format!("the tested merge is not of custom and {tag}: run the test again"));
+        }
+        new
+    };
+    let revision = revision_in(&git(dir, &["show", &format!("{new}:src/fork/mod.rs")])?).ok_or("FORK_REVISION not found in src/fork/mod.rs")?;
     let fork_tag = format!("fork-{tag}-{revision}");
 
-    // all or nothing, and only while `custom` is still what was tested. A tag that exists already refuses the push.
-    let lease = format!("--force-with-lease=refs/heads/custom:{old}");
+    // All or nothing. Not forced: a `custom` that moved on since the test refuses the push, and so does a tag that
+    // exists already.
     let refs = [
         format!("{target}:refs/heads/main"),
         format!("{new}:refs/heads/custom"),
         format!("{new}:refs/tags/{fork_tag}"),
         format!("{old}:refs/tags/custom-before-{tag}"),
     ];
-    let mut args = vec!["push", "--quiet", "--atomic", &lease, "origin"];
+    let mut args = vec!["push", "--quiet", "--atomic", "origin"];
     args.extend(refs.iter().take(if new == old { 3 } else { 4 }).map(String::as_str));
     git(dir, &args)?;
     Ok(fork_tag)
@@ -293,16 +310,26 @@ mod tests {
         (top, up, fork, custom)
     }
 
+    /// What the workflow leaves: the original's release merged into `custom`, as a bundle.
+    fn merge_bundle(top: &TempDir, up: &Path) -> PathBuf {
+        git(up, &["checkout", "--quiet", "custom"]).unwrap();
+        git(up, &["merge", "--quiet", "--no-ff", "-m", "Merge", "v9.1.0"]).unwrap();
+        let bundle = top.0.join("merge.bundle");
+        git(up, &["bundle", "create", "--quiet", bundle.to_str().unwrap(), "HEAD", "^HEAD^1", "^HEAD^2"]).unwrap();
+        bundle
+    }
+
     #[test]
     fn a_promotion_moves_the_branches_and_keeps_the_old_one() {
         let (top, up, fork, old) = repositories("b.txt");
+        let bundle = merge_bundle(&top, &up);
         let work = top.0.join("work");
         std::fs::create_dir(&work).unwrap();
-        let pushed = replay_and_push(fork.to_str().unwrap(), up.to_str().unwrap(), "v9.1.0", &old, &work).unwrap();
+        let pushed = take_and_push(fork.to_str().unwrap(), up.to_str().unwrap(), "v9.1.0", &old, || Ok(bundle), &work).unwrap();
         assert_eq!(pushed, "fork-v9.1.0-4");
         let at = |r: &str| git(&fork, &["rev-parse", &format!("{r}^{{commit}}")]).unwrap();
         assert_eq!(at("main"), git(&up, &["rev-parse", "main"]).unwrap());
-        assert_eq!(at("custom~2"), at("main"));
+        assert_eq!((at("custom^1"), at("custom^2")), (old.clone(), at("main")));
         assert_eq!(at("fork-v9.1.0-4"), at("custom"));
         assert_eq!(at("custom-before-v9.1.0"), old);
         assert_eq!(git(&fork, &["show", "custom:a.txt"]).unwrap(), "two");
@@ -311,13 +338,24 @@ mod tests {
 
     #[test]
     fn a_refused_promotion_pushes_nothing() {
-        for (file, tested_is_old) in [("a.txt", true), ("b.txt", false)] {
-            let (top, up, fork, old) = repositories(file);
+        // another commit was tested; the merge is gone from GitHub; `custom` alone, not a merge
+        for case in ["tested", "gone", "not a merge"] {
+            let (top, up, fork, old) = repositories("b.txt");
+            let mut bundle = merge_bundle(&top, &up);
+            if case == "not a merge" {
+                git(&up, &["checkout", "--quiet", "--detach", &old]).unwrap();
+                commit(&up, "c.txt", "x\n");
+                bundle = top.0.join("other.bundle");
+                git(&up, &["bundle", "create", "--quiet", bundle.to_str().unwrap(), "HEAD", "^HEAD^1"]).unwrap();
+            }
             let work = top.0.join("work");
             std::fs::create_dir(&work).unwrap();
             let before = git(&fork, &["show-ref"]).unwrap();
-            let tested = if tested_is_old { old.as_str() } else { "0000" };
-            assert!(replay_and_push(fork.to_str().unwrap(), up.to_str().unwrap(), "v9.1.0", tested, &work).is_err());
+            let tested = if case == "tested" { "0000" } else { old.as_str() };
+            let merge = || if case == "gone" { Err("gone".to_string()) } else { Ok(bundle) };
+            let pushed = take_and_push(fork.to_str().unwrap(), up.to_str().unwrap(), "v9.1.0", tested, merge, &work);
+            let why = pushed.expect_err(case);
+            assert!(why.contains(match case { "tested" => "custom changed", "gone" => "gone", _ => "not of custom" }), "{why}");
             assert_eq!(git(&fork, &["show-ref"]).unwrap(), before);
         }
     }
@@ -325,7 +363,7 @@ mod tests {
     #[test]
     fn only_a_version_reaches_git() {
         for bad in ["--upload-pack=x", "v1.0-a b", "main", "v1.0-x:y"] {
-            assert!(replay_and_push("f", "u", bad, "0", Path::new(".")).unwrap_err().contains("not a version tag"));
+            assert!(take_and_push("f", "u", bad, "0", || Err(String::new()), Path::new(".")).unwrap_err().contains("not a version tag"));
         }
     }
 }

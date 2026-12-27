@@ -1,7 +1,7 @@
 //! Phase 2, second part: the compatibility test of this fork's changes with a new release of the original.
 //!
-//! The test runs on GitHub, in the fork's own workflow `.github/workflows/fork-compat.yml`: it replays the fork's
-//! commits on the original's tag, then runs clippy, the tests and a release build. HyperTask starts it and reads its
+//! The test runs on GitHub, in the fork's own workflow `.github/workflows/fork-compat.yml`: it merges the
+//! original's tag into the fork, then runs clippy, the tests and a release build. HyperTask starts it and reads its
 //! result through the GitHub CLI (`gh`), so it keeps no token of its own: `gh` is signed in already, or the test is
 //! started by hand from the Actions page (`actions_url`).
 //!
@@ -13,7 +13,7 @@ use std::sync::{LazyLock, RwLock};
 /// The fork on GitHub, as `gh -R` takes it.
 pub const REPO: &str = "FrancescoDT-me/hypertask";
 const WORKFLOW: &str = "fork-compat.yml";
-/// The branch with the fork's changes, the one the workflow replays (and the fork's default branch on GitHub).
+/// The branch with the fork's changes, the one the workflow merges into (and the fork's default branch on GitHub).
 const BRANCH: &str = "custom";
 
 /// The workflow's page, where "Run workflow" starts it by hand.
@@ -39,7 +39,7 @@ pub enum Compat {
     Starting,
     Running { url: String },
     Passed { url: String },
-    /// The fork's commits do not replay on the tag: these files conflict.
+    /// The tag does not merge into the fork: these files conflict.
     Conflict { files: String, url: String },
     /// Clippy, the tests or the build failed: which, and the first error line.
     Failed { step: String, line: String, url: String },
@@ -186,12 +186,23 @@ fn find_run(tag: &str) -> Result<Option<Run>, String> {
     newest_run(&json, tag)
 }
 
-/// The commit of `custom` the newest test for `tag` ran on; an error unless that test passed.
-pub fn passed_commit(tag: &str) -> Result<String, String> {
+/// The newest test for `tag`, which must have passed: its run, and the commit of `custom` it merged the tag into.
+pub fn passed(tag: &str) -> Result<(u64, String), String> {
     match find_run(tag)? {
-        Some(run) if run.status == "completed" && run.conclusion == "success" && !run.head_sha.is_empty() => Ok(run.head_sha),
+        Some(run) if run.status == "completed" && run.conclusion == "success" && !run.head_sha.is_empty() => {
+            Ok((run.database_id, run.head_sha))
+        }
         _ => Err(format!("no passed compatibility test for {tag}")),
     }
+}
+
+/// Puts the merge that run made and tested into `dir`: a git bundle, `merge.bundle`.
+pub fn download_merge(run: u64, dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let into = dir.to_string_lossy();
+    gh(&["run", "download", &run.to_string(), "-R", REPO, "-n", "merge", "-D", &into])
+        // GitHub keeps it for some months
+        .map_err(|e| format!("the tested merge is not on GitHub ({e}): run the test again"))?;
+    Ok(dir.join("merge.bundle"))
 }
 
 /// Asks GitHub where the test for `tag` stands.
