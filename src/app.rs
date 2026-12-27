@@ -259,6 +259,9 @@ pub struct TaskManager {
     expanded: Option<Device>,
     /// The opened panel's hour, built with the readings once per sample.
     hour: Option<perf::Hour>,
+    /// The CPU grid steps with the samples, never with the flowing chart's animation clock (66).
+    logical_processors: bool,
+    core_charts: Vec<crate::history::CoreChart>,
     /// The Power panel: the breakdown now, its history and its charts.
     power: crate::power::view::PowerPanel,
     perf_focus: FocusHandle,
@@ -589,6 +592,8 @@ impl TaskManager {
             hot: Default::default(),
             expanded: None,
             hour: None,
+            logical_processors: saved.logical_processors,
+            core_charts: Vec::new(),
             power: Default::default(),
             perf_focus: cx.focus_handle(),
             paused: false,
@@ -634,6 +639,10 @@ impl TaskManager {
             if paused {
                 // the charts stop where they are; what comes meanwhile is kept in the histories only
                 self.flow.freeze(Instant::now());
+                // The grid can be opened during a hold. Keep the same minute even if it was closed (66).
+                if self.core_charts.is_empty() {
+                    self.core_charts = self.histories.core_charts();
+                }
             } else {
                 self.flow.restart(Instant::now());
                 self.rebuild_readings();
@@ -776,6 +785,7 @@ impl TaskManager {
             self.page_in.set_target(1., self.ui_clock.now(), self.motion(cx));
         }
         self.page = page;
+        self.refresh_core_charts();
         self.services.update(cx, |s, cx| s.set_shown(page == Page::Services, cx));
         self.startup.update(cx, |s, cx| s.set_shown(page == Page::Startup, cx));
         self.sensors.update(cx, |s, cx| s.set_shown(page == Page::Sensors, cx));
@@ -946,6 +956,7 @@ impl TaskManager {
             columns: Some(self.columns.keys().into_iter().map(String::from).collect()),
             skip_end_confirm: self.skip_end_confirm,
             gpu_tile_view: Some(self.gpu_view.key().into()),
+            logical_processors: self.logical_processors,
             // only the cards whose size was chosen: a new card, or one never touched, stays medium
             chart_sizes: Some(
                 self.chart_sizes
@@ -1001,6 +1012,31 @@ impl TaskManager {
             self.schedule_save(cx);
         }
         cx.notify();
+    }
+
+    pub fn set_cpu_graph(&mut self, logical: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.logical_processors != logical {
+            self.logical_processors = logical;
+            self.schedule_save(cx);
+        }
+        // Choosing a graph on the closed card opens it so the result is visible straight away (66).
+        if self.expanded != Some(Device::Cpu) {
+            self.toggle_panel(Device::Cpu, window, cx);
+        } else {
+            self.refresh_core_charts();
+            cx.notify();
+        }
+    }
+
+    fn refresh_core_charts(&mut self) {
+        if self.paused {
+            return;
+        }
+        if self.page == Page::Performance && self.expanded == Some(Device::Cpu) && self.logical_processors {
+            self.core_charts = self.histories.core_charts();
+        } else {
+            self.core_charts.clear();
+        }
     }
 
     /// A card's chart size, chosen from its right-click menu; kept for the next start.
@@ -1069,6 +1105,7 @@ impl TaskManager {
 
     pub fn toggle_panel(&mut self, device: Device, window: &mut Window, cx: &mut Context<Self>) {
         self.expanded = (self.expanded != Some(device)).then_some(device);
+        self.refresh_core_charts();
         self.hour = self.expanded.and_then(|d| perf::Hour::of(&self.histories, d, self.gpu_memory.as_ref()));
         self.power.rebuild(self.expanded == Some(Device::Power));
         // Esc closes the open panel: the page needs the keyboard focus for that
@@ -1078,6 +1115,7 @@ impl TaskManager {
 
     pub fn collapse_panel(&mut self, cx: &mut Context<Self>) {
         self.expanded = None;
+        self.refresh_core_charts();
         self.hour = None;
         self.power.rebuild(false);
         cx.notify();
@@ -1113,6 +1151,7 @@ impl TaskManager {
     fn rebuild_readings(&mut self) {
         let devices = devices(self.last.as_deref());
         self.readings = devices.iter().map(|&d| (d, self.histories.reading(d))).collect();
+        self.refresh_core_charts();
         self.refresh_gpu_memory();
         self.power.rebuild(self.expanded == Some(Device::Power));
         // a disk taken out leaves its caches behind otherwise
@@ -1559,6 +1598,8 @@ impl Render for TaskManager {
                     hardware: self.hardware.as_deref(),
                     snap: self.last.as_deref(),
                     expanded: self.expanded,
+                    logical_processors: self.logical_processors,
+                    core_charts: &self.core_charts,
                     hour: self.hour.as_ref(),
                     sizes: &self.chart_sizes,
                     power: &self.power,

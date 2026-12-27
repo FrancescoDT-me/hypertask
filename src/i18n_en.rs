@@ -400,4 +400,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Camera", "Camera"),
     ("Microphone", "Microphone"),
     ("Not in use", "Not in use"),
+    ("Change graph to", "Change graph to"),
+    ("Overall utilization", "Overall utilization"),
 ];

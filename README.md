@@ -171,6 +171,12 @@ Healthy/Failing, temperature, percentage of rated endurance used and available s
 (SMART). NVMe health is read only behind Microsoft's `stornvme` miniport; SMART for SATA drives needs administrator
 rights and shows when HyperTask runs elevated.
 
+Open the CPU panel and choose **Logical processors** to see the last minute of load on each processor. You can also
+right-click the CPU card and choose **Change graph to**. Each graph uses the same 0–100% scale and updates once a
+second. On hybrid CPUs, P marks performance cores, E efficiency cores and LP-E low-power efficiency cores. If Windows
+uses multiple processor groups, each label shows the group and processor number. Hold <kbd>Ctrl</kbd> to pause the
+graphs. HyperTask remembers the choice. **Overall utilization** is the default and always appears on the closed card.
+
 The numbers are the performance counters Windows' own Task Manager reads, all available without administrator rights
 (`src/win/pdh.rs`). Committed and cached memory come from `GetPerformanceInfo`. Disk and network charts scale to the
 nearest 1, 2 or 5 × 10ⁿ above the peak of what each chart draws (the minute's for a minute chart, the hour's for an

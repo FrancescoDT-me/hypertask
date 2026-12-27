@@ -1,13 +1,16 @@
 //! The Performance page: every device at once in a grid, each with its last minute as a large chart. A panel opens to
 //! full width with details on click and closes on a second click or Esc. Built only while the page is open.
 
+mod cores;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::chart::AreaChart;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -45,6 +48,8 @@ pub struct PerfState<'a> {
     pub hardware: Option<&'a Hardware>,
     pub snap: Option<&'a Snapshot>,
     pub expanded: Option<Device>,
+    pub logical_processors: bool,
+    pub core_charts: &'a [crate::history::CoreChart],
     /// How the wait for the first snapshot looks (`empty::layout`): nothing yet, a skeleton, or a stall.
     pub first_data: Body,
     /// Where the skeleton's sheen is, `None` with animations off.
@@ -574,6 +579,10 @@ fn memory_lines(u: &Usage, look: &Look) -> Vec<AnyElement> {
     ]
 }
 
+fn cpu_graphs() -> [(bool, &'static str); 2] {
+    [(false, text::overall_utilization()), (true, text::logical_processors())]
+}
+
 fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, cx: &mut Context<TaskManager>) -> AnyElement {
     let (drawing, first, sheen) = (s.drawing.clone(), &s.first_data, s.sheen);
     let pal = &look.palette;
@@ -593,7 +602,13 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
         pal.text_tertiary
     };
     let height = size.chart_height(expanded);
+    let cpu_open = expanded && device == Device::Cpu;
+    let logical = s.logical_processors;
     let body = match p.chart {
+        Some(_) if cpu_open && logical => {
+            let classes = s.hardware.map_or(&[][..], |h| h.cpu.core_classes.as_slice());
+            cores::grid(s.core_charts, classes, height, p.color, look)
+        }
         Some(series) => div()
             .h(px(height))
             .child(chart(drawing, ("perf-chart", device.id()), series, p.seconds, p.cache, p.fmt, p.color, pal))
@@ -646,6 +661,20 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
                         .child(p.value),
                 ),
         )
+        .when(cpu_open, |el| {
+            el.child(h_flex().flex_wrap().gap_1().children(cpu_graphs().into_iter().map(|(choice, label)| {
+                Button::new(("cpu-graph", usize::from(choice)))
+                    .small()
+                    .ghost()
+                    .label(label)
+                    .selected(logical == choice)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        // The card's own click would close the panel again (66).
+                        cx.stop_propagation();
+                        this.set_cpu_graph(choice, window, cx);
+                    }))
+            })))
+        })
         .child(body)
         .when_some(memory, |el, section| el.child(section))
         .when(expanded && !(p.details.is_empty() && memory_lines.is_empty()), |el| {
@@ -664,7 +693,20 @@ fn panel(p: Panel, expanded: bool, size: ChartSize, s: &PerfState, look: &Look, 
         // a right click chooses the chart's size, for this card only
         .context_menu({
             let this = cx.entity().downgrade();
-            move |menu, _, _| {
+            move |menu, window, cx| {
+                let menu = if device == Device::Cpu {
+                    let this = this.clone();
+                    menu.submenu(text::change_graph_to(), window, cx, move |menu, _, _| {
+                        cpu_graphs().into_iter().fold(menu, |menu, (choice, label)| {
+                            let this = this.clone();
+                            menu.item(PopupMenuItem::new(label).checked(choice == logical).on_click(move |_, window, cx| {
+                                let _ = this.update(cx, |t, cx| t.set_cpu_graph(choice, window, cx));
+                            }))
+                        })
+                    }).separator()
+                } else {
+                    menu
+                };
                 ChartSize::ALL.iter().fold(menu.label(text::chart_size()), |menu, &choice| {
                     let this = this.clone();
                     menu.item(PopupMenuItem::new(choice.label()).checked(choice == size).on_click(move |_, _, cx| {
