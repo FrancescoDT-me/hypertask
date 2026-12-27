@@ -293,6 +293,8 @@ pub struct StartupView {
     _subs: Vec<Subscription>,
 }
 
+impl EventEmitter<crate::search::Requested> for StartupView {}
+
 impl StartupView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let table = cx.new(|cx| {
@@ -492,7 +494,7 @@ impl StartupView {
     fn search_online(&mut self, _: &SearchStartup, _: &mut Window, cx: &mut Context<Self>) {
         let Some(r) = self.selected(cx) else { return };
         let query = format!("{} {}", r.entry.name, r.publisher);
-        drop(crate::blocking::run("hypertask-search", move || crate::win::shell::search_online(&query)));
+        cx.emit(crate::search::Requested(query));
     }
 
     pub fn focus_table(&self, window: &mut Window, cx: &mut Context<Self>) {

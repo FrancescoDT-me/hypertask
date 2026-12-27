@@ -400,4 +400,12 @@ pub const EN: &[(&str, &str)] = &[
     ("Camera", "Camera"),
     ("Microphone", "Microphone"),
     ("Not in use", "Not in use"),
+    ("Task Manager and settings", "Task Manager and settings"),
+    ("Search engine", "Search engine"),
+    ("Use this engine to search online for processes, services and startup apps.", "Use this engine to search online for processes, services and startup apps."),
+    ("Bing", "Bing"),
+    ("Google", "Google"),
+    ("DuckDuckGo", "DuckDuckGo"),
+    ("Custom URL", "Custom URL"),
+    ("Use an HTTP or HTTPS address with {query} once after the site name.", "Use an HTTP or HTTPS address with {query} once after the site name."),
 ];

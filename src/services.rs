@@ -238,6 +238,8 @@ pub struct ServicesView {
     _subs: Vec<Subscription>,
 }
 
+impl EventEmitter<crate::search::Requested> for ServicesView {}
+
 impl ServicesView {
     pub fn new(elevated: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let table = cx.new(|cx| {
@@ -609,7 +611,7 @@ impl ServicesView {
     fn search_online(&mut self, _: &SearchService, _: &mut Window, cx: &mut Context<Self>) {
         let Some(s) = self.selected(cx) else { return };
         let query = format!("{} {}", s.name, s.display);
-        drop(crate::blocking::run("hypertask-search", move || crate::win::shell::search_online(&query)));
+        cx.emit(crate::search::Requested(query));
     }
 }
 
