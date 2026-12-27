@@ -104,11 +104,12 @@ pub fn lookup_ours(tag: &str) -> Compat {
 }
 
 /// Reads `gh`'s answer. No `gh`, or nobody signed in to it, is a no; any other failure (the network, a sign-in that
-/// ran out) is not an answer.
+/// ran out) is not an answer. "gh: " starts both this file's word that there is no `gh` and what `gh` says of a refusal
+/// by GitHub, which has its status in it: "gh: Bad credentials (HTTP 401)".
 fn maintains(answer: Result<String, String>) -> Result<bool, String> {
     match answer {
         Ok(push) => Ok(push.trim() == "true"),
-        Err(e) if e.starts_with("gh: ") || e.contains("gh auth login") => Ok(false),
+        Err(e) if (e.starts_with("gh: ") && !e.contains("(HTTP ")) || e.contains("gh auth login") => Ok(false),
         Err(e) => Err(e),
     }
 }
@@ -296,14 +297,15 @@ mod tests {
         assert_eq!(a[0].title.as_deref(), Some("FORK-COMPAT build"));
     }
 
-    /// Calls GitHub through gh: `cargo test the_test_of_the_base_passed -- --ignored`. Needs the run of 2026-12-22.
+    /// Calls GitHub through gh: `cargo test the_test_of_the_base_passed -- --ignored`. Needs the workflow's runs for v0.3.0 and
+    /// "bad-tag".
     #[test]
     #[ignore]
     fn the_test_of_the_base_passed() {
         assert_ne!(lookup_ours("v0.3.0"), Compat::NotOurs, "gh must be signed in as who maintains the fork");
         assert!(matches!(lookup("v0.3.0"), Compat::Passed { .. }), "{:?}", lookup("v0.3.0"));
         assert_eq!(lookup("v0.0.1"), Compat::NotRun);
-        // the run of 2026-12-22 with a tag that is not a version: the workflow's own annotation is read
+        // a run with a tag that is not a version: the workflow's own annotation is read
         let Compat::Failed { step, line, .. } = lookup("bad-tag") else { panic!("{:?}", lookup("bad-tag")) };
         assert_eq!(step, "tag");
         assert!(line.contains("is not a version tag"), "{line}");
@@ -316,6 +318,9 @@ mod tests {
         assert_eq!(maintains(Err("gh: program not found".into())), Ok(false));
         assert_eq!(maintains(Err("To get started with GitHub CLI, please run:  gh auth login".into())), Ok(false));
         assert!(maintains(Err("error connecting to api.github.com".into())).is_err());
+        // a sign-in that ran out, too many requests: GitHub refused, it did not say no
+        assert!(maintains(Err("gh: Bad credentials (HTTP 401)".into())).is_err());
+        assert!(maintains(Err("gh: API rate limit exceeded (HTTP 403)".into())).is_err());
     }
 
     #[test]

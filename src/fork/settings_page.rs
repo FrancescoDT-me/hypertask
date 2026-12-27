@@ -57,6 +57,9 @@ const TICK: std::time::Duration = std::time::Duration::from_secs(60);
 const FOLLOW: std::time::Duration = std::time::Duration::from_secs(20);
 /// Right after "Compatibility test", how long an older run of the same tag may still be the newest GitHub lists.
 const START_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+/// How many times in a row GitHub may fail to answer before a test or a release being followed is given up: with
+/// `FOLLOW` between them, about five minutes without a network.
+const UNANSWERED: u32 = 15;
 
 /// Which of the page's two columns starts at Updates (`SettingsView::opened`).
 const UPDATES: usize = 1;
@@ -215,12 +218,19 @@ impl SettingsView {
             return;
         }
         cx.spawn(async move |this, cx| {
+            let (mut followed, mut unanswered) = (false, 0);
             loop {
                 let t = tag.clone();
                 let Some(found) = crate::blocking::run("hypertask-fork-promote", move || promote::lookup(&t)).await else {
                     break;
                 };
+                unanswered = if matches!(found, Promote::Error(_)) { unanswered + 1 } else { 0 };
+                if followed && (1..UNANSWERED).contains(&unanswered) {
+                    cx.background_executor().timer(FOLLOW).await;
+                    continue;
+                }
                 let building = matches!(found, Promote::Building { .. });
+                followed = building;
                 let shown = this.update(cx, |v, cx| {
                     // the release appeared while the page watched: offer it
                     if found == Promote::Released && matches!(v.promote_state(&tag), Promote::Building { .. }) {
@@ -420,7 +430,11 @@ impl SettingsView {
                     compat::set(&tag, Compat::Error(e));
                     let _ = this.update(cx, |_, cx| cx.notify());
                 }
-                None => {}
+                None => {
+                    // else it would say "Starting" for good, and could not be asked for again
+                    compat::set(&tag, Compat::Error("gh stopped".into()));
+                    let _ = this.update(cx, |_, cx| cx.notify());
+                }
             }
         })
         .detach();
@@ -431,12 +445,16 @@ impl SettingsView {
     fn follow_compat(&mut self, tag: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let since = std::time::Instant::now();
+            let mut unanswered = 0;
             loop {
                 cx.background_executor().timer(FOLLOW).await;
                 let t = tag.clone();
-                let Some(found) = crate::blocking::run("hypertask-fork-compat", move || compat::lookup(&t)).await else {
-                    break;
-                };
+                let found = crate::blocking::run("hypertask-fork-compat", move || compat::lookup(&t)).await;
+                let found = found.unwrap_or_else(|| Compat::Error("gh stopped".into()));
+                unanswered = if matches!(found, Compat::Error(_)) { unanswered + 1 } else { 0 };
+                if (1..UNANSWERED).contains(&unanswered) {
+                    continue;
+                }
                 let starting = compat::status(&tag) == Compat::Starting;
                 let wait = starting && !matches!(found, Compat::Running { .. }) && since.elapsed() < START_WAIT;
                 if !wait {
