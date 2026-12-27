@@ -655,6 +655,8 @@ impl ProcessesView {
         }
         .into();
         let this = cx.entity().downgrade();
+        let ok = cx.focus_handle();
+        let focus = ok.clone(); // fork: Enter presses the lit button
         window.open_alert_dialog(cx, move |alert, _, _| {
             let this = this.clone();
             let targets = targets.clone();
@@ -665,11 +667,13 @@ impl ProcessesView {
                 .ok_text(text::end())
                 .ok_variant(ButtonVariant::Danger)
                 .cancel_text(text::cancel())
+                .footer(crate::fork::dialog::footer(&ok, text::cancel(), text::end())) // fork: as above
                 .on_ok(move |_, window, cx| {
                     let _ = this.update(cx, |this, cx| this.end(targets.clone(), batch, window, cx));
                     true
                 })
         });
+        focus.focus(window, cx); // fork: as above
     }
 
     /// Efficiency mode for the selected processes and every process of the selected apps: on unless it is on in all of
