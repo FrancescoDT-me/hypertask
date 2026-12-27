@@ -1,3 +1,24 @@
+> [!NOTE]
+> **This is a personal fork of [gelenmedya/hypertask](https://github.com/gelenmedya/hypertask)**: the original, plus options for
+> the Performance page, sensors, charts that survive a restart, a tray icon and updates from its own Settings page. Nearly
+> every option can be turned off there. What each release changes is in [FORK_CHANGELOG.md](FORK_CHANGELOG.md).
+> The rest of this page, its download buttons included, is the original's.
+>
+> **Install this fork** (Windows 10 and 11, x64 only):
+> 1. Download `hypertask-<version>-x64.zip` from [this fork's latest release](https://github.com/FrancescoDT-me/hypertask/releases/latest).
+>    To check it, `(Get-FileHash .\hypertask-<version>-x64.zip).Hash` in PowerShell must match the value in the `.sha256` file published beside it.
+> 2. Unzip it anywhere and run `hypertask.exe`. The program is not code-signed, so Windows may ask for confirmation. It runs as a portable copy.
+> 3. To install it, open **Settings**, click **Check now**, then **Install and restart** under **This fork**. It is installed to
+>    `C:\Program Files\HyperTask`, which needs administrator rights. Later releases are installed the same way.
+>
+> **Build this fork** with Rust (stable) and the MSVC build tools:
+> ```
+> git clone https://github.com/FrancescoDT-me/hypertask
+> cd hypertask
+> cargo build --release --locked
+> ```
+> The program is `target\release\hypertask.exe`. The default branch, `custom`, is the fork; `main` is a copy of the original.
+
 <img alt="HyperTask: a task manager for Windows whose window never hangs. Written in Rust. Drawn over a HyperTask window on its Processes tab" src="docs/readme/cover.png" width="100%">
 
 <p align="center">
