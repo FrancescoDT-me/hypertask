@@ -188,6 +188,6 @@ impl Render for SensorsView {
             .size_full()
             .overflow_y_scroll()
             .p_3()
-            .child(v_flex().gap_3().children(sections))
+            .child(v_flex().gap_3().items_center().children(sections)) // fork: in the middle, as the Settings page
     }
 }
