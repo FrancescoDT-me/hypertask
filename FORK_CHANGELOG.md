@@ -7,7 +7,7 @@ HyperTask 0.3.2; what the original changes is in [its own releases](https://gith
 `.github/workflows/fork-release.yml` publishes a version's section as the notes of its release, and the Settings page
 shows them before an update.
 
-## 0.3.2-fork.9 - 2026-12-27
+## 0.3.2-fork.9 - 2026-12-28
 
 ### Fixed
 - Settings, for the maintainer: the compatibility test and "Update the fork" were hidden when the GitHub sign-in had expired or GitHub refused the request. The error is now shown
